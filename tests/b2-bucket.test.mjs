@@ -124,3 +124,12 @@ test("AWS S3 config uses S3_* with AWS_* credential fallback, and B2 wins", () =
 	const both = withStorage({ BUCKET: "r2", S3_BUCKET: "b", S3_REGION: "us-east-1", S3_ACCESS_KEY_ID: "a", S3_SECRET_ACCESS_KEY: "s" });
 	assert.notEqual(both.BUCKET, "r2");
 });
+
+test("S3_ENDPOINT selects an S3-compatible service such as Google Cloud Storage", () => {
+	const base = { S3_BUCKET: "b", S3_REGION: "auto", S3_ACCESS_KEY_ID: "a", S3_SECRET_ACCESS_KEY: "s" };
+	assert.equal(getS3Config(base), null);
+	const gcs = getS3Config({ ...base, S3_ENDPOINT: "https://storage.googleapis.com/" });
+	assert.equal(gcs?.endpoint, "storage.googleapis.com");
+	assert.equal(gcs?.region, "auto");
+	assert.equal(getS3Config({ ...base, S3_ENDPOINT: "bad host/path" }), null);
+});

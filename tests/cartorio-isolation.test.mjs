@@ -5,8 +5,8 @@ import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
-// Cada Cartório tem seu domínio, seu usuário e suas caixas. O teste confere que o usuário de A
-// não lê lista, caixa, mensagem nem anexo de B, e que a resposta de B é igual à de um id que não existe.
+// Cada Cartório tem seu domínio, seu usuário e suas caixas. O teste confere, nos dois sentidos, que o usuário
+// de um Cartório não lê lista, caixa nem mensagem do outro, e que a resposta é igual à de um id que não existe.
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const directory = mkdtempSync(join(root, "node_modules", "cartorio-isolation-test-"));
 after(() => rmSync(directory, { recursive: true, force: true }));
@@ -54,61 +54,89 @@ async function fixture(t) {
 			('mb-b', 'user-b', 'dom-b', 'b', 'B', 'personal', 0, 0, 1),
 			('mb-b-shared', 'user-b', 'dom-b', 'balcao', 'Balcao B', 'shared', 0, 0, 1);
 		INSERT INTO messages (id, mailbox_id, user_id, direction, from_addr, to_addr, subject, status, created_at) VALUES
-			('msg-a', 'mb-a', 'user-a', 'inbound', 'x@fora.test', 'a@cartorio-a.test', 'Assunto A', 'received', 1),
-			('msg-b', 'mb-b', 'user-b', 'inbound', 'x@fora.test', 'b@cartorio-b.test', 'Assunto B', 'received', 1),
-			('msg-b-shared', 'mb-b-shared', 'user-b', 'inbound', 'x@fora.test', 'balcao@cartorio-b.test', 'Assunto balcao B', 'received', 1);
+			('msg-a', 'mb-a', 'user-a', 'inbound', 'remetente-so-de-a@fora.test', 'a@cartorio-a.test', 'Segredo-A-7731', 'received', 1),
+			('msg-b', 'mb-b', 'user-b', 'inbound', 'remetente-so-de-b@fora.test', 'b@cartorio-b.test', 'Segredo-B-4420', 'received', 1),
+			('msg-b-shared', 'mb-b-shared', 'user-b', 'inbound', 'x@fora.test', 'balcao@cartorio-b.test', 'Segredo-B-balcao-9052', 'received', 1);
 	`);
 	const env = { DB: database, MAILFLARE_RUNTIME: "node", BUCKET: { async get() { return null; } } };
 	globalThis.__mailflareNodeEnv = env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const sessions = { a: await createSession(env, "user-a"), b: await createSession(env, "user-b") };
 	const request = (actor, path) => new Request(`https://mail.test${path}`, { headers: { Authorization: `Bearer ${sessions[actor]}`, Origin: "https://mail.test" } });
-	return { env, db: getDb(env), request };
+	return { env, sql, db: getDb(env), request };
 }
 
-test("controle positivo: cada usuário lê as próprias caixas e mensagens", async (t) => {
-	const f = await fixture(t);
-	assert.deepEqual(await listAccessibleMailboxIds(f.db, { id: "user-a", email: "a@cartorio-a.test", role: "user" }), ["mb-a"]);
-	assert.equal((await message.GET(f.request("a", "/api/messages/msg-a"), context("messageId", "msg-a"))).status, 200);
-	assert.equal((await message.GET(f.request("b", "/api/messages/msg-b"), context("messageId", "msg-b"))).status, 200);
-	assert.equal((await detail.GET(f.request("b", "/api/mailboxes/mb-b"), context("id", "mb-b"))).status, 200);
+
+// Cada lado tem o seu id, o seu segredo (assunto e remetente que só ele tem) e a caixa do outro como alvo.
+const lados = [
+	{ nome: "A para B", ator: "a", usuario: { id: "user-a", email: "a@cartorio-a.test", role: "user" }, proprios: { msg: "msg-a", caixa: "mb-a", caixas: ["mb-a"], segredo: "Segredo-A-7731", remetente: "remetente-so-de-a" }, alheios: { msgs: ["msg-b", "msg-b-shared"], caixas: ["mb-b", "mb-b-shared"], segredos: /Segredo-B|remetente-so-de-b/ } },
+	{ nome: "B para A", ator: "b", usuario: { id: "user-b", email: "b@cartorio-b.test", role: "user" }, proprios: { msg: "msg-b", caixa: "mb-b", caixas: ["mb-b", "mb-b-shared"], segredo: "Segredo-B-4420", remetente: "remetente-so-de-b" }, alheios: { msgs: ["msg-a"], caixas: ["mb-a"], segredos: /Segredo-A|remetente-so-de-a/ } },
+];
+const NAO_ENCONTRADA = { status: 404, body: { error: "Not found" } };
+const CAIXA_NAO_ENCONTRADA = { status: 404, body: { error: "Mailbox not found" } };
+
+// Relê cru, por SELECT, que nada do outro Cartório mudou nem sumiu depois das chamadas.
+const reler = (sql) => ({
+	mensagens: sql.prepare("SELECT id, mailbox_id, user_id, subject, from_addr, status FROM messages ORDER BY id").all(),
+	caixas: sql.prepare("SELECT id, user_id, domain_id, disabled FROM mailboxes ORDER BY id").all(),
 });
 
-test("A não lista caixa de B nem acessa o nível de acesso dela", async (t) => {
-	const f = await fixture(t);
-	const user = { id: "user-a", email: "a@cartorio-a.test", role: "user" };
-	const ids = await listAccessibleMailboxIds(f.db, user);
-	assert.ok(!ids.includes("mb-b") && !ids.includes("mb-b-shared"));
-	for (const id of ["mb-b", "mb-b-shared"]) assert.equal(await getMailboxAccessLevel(f.db, user, id), null);
-});
+for (const lado of lados) {
+	test(`${lado.nome}: controle positivo, o usuário lê as próprias caixas e mensagens`, async (t) => {
+		const f = await fixture(t);
+		assert.deepEqual((await listAccessibleMailboxIds(f.db, lado.usuario)).sort(), lado.proprios.caixas);
+		const resposta = await message.GET(f.request(lado.ator, `/api/messages/${lado.proprios.msg}`), context("messageId", lado.proprios.msg));
+		assert.equal(resposta.status, 200);
+		assert.match(JSON.stringify(await resposta.json()), new RegExp(lado.proprios.segredo));
+		assert.equal((await detail.GET(f.request(lado.ator, `/api/mailboxes/${lado.proprios.caixa}`), context("id", lado.proprios.caixa))).status, 200);
+	});
 
-test("mensagem de B responde a A como um id inexistente", async (t) => {
-	const f = await fixture(t);
-	const alheia = await strip(await message.GET(f.request("a", "/api/messages/msg-b"), context("messageId", "msg-b")));
-	const compartilhada = await strip(await message.GET(f.request("a", "/api/messages/msg-b-shared"), context("messageId", "msg-b-shared")));
-	const inexistente = await strip(await message.GET(f.request("a", "/api/messages/nao-existe"), context("messageId", "nao-existe")));
-	assert.equal(inexistente.status, 404);
-	assert.deepEqual(alheia, inexistente);
-	assert.deepEqual(compartilhada, inexistente);
-});
+	test(`${lado.nome}: não lista a caixa do outro nem obtém nível de acesso`, async (t) => {
+		const f = await fixture(t);
+		const ids = await listAccessibleMailboxIds(f.db, lado.usuario);
+		for (const id of lado.alheios.caixas) {
+			assert.ok(!ids.includes(id));
+			assert.equal(await getMailboxAccessLevel(f.db, lado.usuario, id), null);
+		}
+	});
 
-test("detalhe de caixa de B responde a A como caixa inexistente", async (t) => {
-	const f = await fixture(t);
-	const alheia = await strip(await detail.GET(f.request("a", "/api/mailboxes/mb-b"), context("id", "mb-b")));
-	const inexistente = await strip(await detail.GET(f.request("a", "/api/mailboxes/nao-existe"), context("id", "nao-existe")));
-	assert.ok(inexistente.status >= 400);
-	assert.deepEqual(alheia, inexistente);
-});
+	test(`${lado.nome}: mensagem do outro responde como id inexistente, sem vazar dado`, async (t) => {
+		const f = await fixture(t);
+		const antes = reler(f.sql);
+		const inexistente = await strip(await message.GET(f.request(lado.ator, "/api/messages/nao-existe"), context("messageId", "nao-existe")));
+		assert.deepEqual(inexistente, NAO_ENCONTRADA);
+		for (const id of lado.alheios.msgs) {
+			const resposta = await message.GET(f.request(lado.ator, `/api/messages/${id}`), context("messageId", id));
+			const texto = await resposta.clone().text();
+			assert.doesNotMatch(texto, lado.alheios.segredos);
+			assert.deepEqual(await strip(resposta), NAO_ENCONTRADA);
+		}
+		assert.deepEqual(reler(f.sql), antes);
+	});
 
-test("lista de mensagens de A nunca traz linha de B, com ou sem mailboxId", async (t) => {
-	const f = await fixture(t);
-	const semFiltro = await (await list.GET(f.request("a", "/api/messages?status=received"), {})).json();
-	const ids = JSON.stringify(semFiltro);
-	assert.match(ids, /msg-a/);
-	assert.doesNotMatch(ids, /msg-b/);
-	for (const mailboxId of ["mb-b", "mb-b-shared"]) {
-		const filtrada = await list.GET(f.request("a", `/api/messages?status=received&mailboxId=${mailboxId}`), {});
-		assert.equal(filtrada.status, 404);
-		assert.doesNotMatch(JSON.stringify(await filtrada.json()), /msg-b|Assunto/);
-	}
-});
+	test(`${lado.nome}: detalhe da caixa do outro responde como caixa inexistente`, async (t) => {
+		const f = await fixture(t);
+		const antes = reler(f.sql);
+		for (const id of [...lado.alheios.caixas, "nao-existe"]) {
+			assert.deepEqual(await strip(await detail.GET(f.request(lado.ator, `/api/mailboxes/${id}`), context("id", id))), CAIXA_NAO_ENCONTRADA, id);
+		}
+		assert.deepEqual(reler(f.sql), antes);
+	});
+
+	test(`${lado.nome}: a lista de mensagens nunca traz linha do outro, com ou sem mailboxId`, async (t) => {
+		const f = await fixture(t);
+		const antes = reler(f.sql);
+		const semFiltro = JSON.stringify(await (await list.GET(f.request(lado.ator, "/api/messages?status=received"), {})).json());
+		assert.match(semFiltro, new RegExp(lado.proprios.segredo));
+		assert.doesNotMatch(semFiltro, lado.alheios.segredos);
+		for (const mailboxId of lado.alheios.caixas) {
+			const filtrada = await list.GET(f.request(lado.ator, `/api/messages?status=received&mailboxId=${mailboxId}`), {});
+			assert.equal(filtrada.status, 404);
+			const corpo = JSON.stringify(await filtrada.json());
+			assert.doesNotMatch(corpo, lado.alheios.segredos);
+		}
+		assert.deepEqual(reler(f.sql), antes);
+		// As linhas do outro Cartório continuam no banco, com o dono original.
+		for (const id of lado.alheios.msgs) assert.ok(antes.mensagens.some((row) => row.id === id));
+	});
+}

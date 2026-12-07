@@ -1,6 +1,6 @@
 import type { B2Config, StorageStatus } from "@/lib/storage/b2-types";
 
-type B2Env = Partial<Pick<CloudflareEnv, "B2_KEY_ID" | "B2_APPLICATION_KEY" | "B2_BUCKET" | "B2_ENDPOINT" | "S3_BUCKET" | "S3_REGION" | "S3_ACCESS_KEY_ID" | "S3_SECRET_ACCESS_KEY" | "MAILFLARE_RUNTIME">> &
+type B2Env = Partial<Pick<CloudflareEnv, "B2_KEY_ID" | "B2_APPLICATION_KEY" | "B2_BUCKET" | "B2_ENDPOINT" | "S3_BUCKET" | "S3_REGION" | "S3_ENDPOINT" | "S3_ACCESS_KEY_ID" | "S3_SECRET_ACCESS_KEY" | "MAILFLARE_RUNTIME">> &
 	Partial<Record<"AWS_ACCESS_KEY_ID" | "AWS_SECRET_ACCESS_KEY" | "AWS_REGION" | "AWS_DEFAULT_REGION", string>>;
 
 const ENDPOINT_PATTERN = /^s3\.([a-z0-9-]+)\.backblazeb2\.com$/;
@@ -40,7 +40,11 @@ export function getS3Config(env: B2Env): B2Config | null {
 	const region = (env.S3_REGION ?? env.AWS_REGION ?? env.AWS_DEFAULT_REGION)?.trim();
 	const keyId = (env.S3_ACCESS_KEY_ID ?? env.AWS_ACCESS_KEY_ID)?.trim();
 	const applicationKey = (env.S3_SECRET_ACCESS_KEY ?? env.AWS_SECRET_ACCESS_KEY)?.trim();
-	if (!bucket || !region || !keyId || !applicationKey || !S3_REGION_PATTERN.test(region)) return null;
+	if (!bucket || !region || !keyId || !applicationKey) return null;
+	// S3_ENDPOINT points at another S3-compatible service (for example storage.googleapis.com, with HMAC keys).
+	const custom = env.S3_ENDPOINT ? normalizeB2Endpoint(env.S3_ENDPOINT) : "";
+	if (custom) return /^[a-z0-9.-]+(:\d+)?$/.test(custom) ? { keyId, applicationKey, bucket, region, endpoint: custom } : null;
+	if (!S3_REGION_PATTERN.test(region)) return null;
 	return { keyId, applicationKey, bucket, region, endpoint: `s3.${region}.amazonaws.com` };
 }
 

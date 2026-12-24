@@ -23,7 +23,8 @@ O mailflare não conhece Cartório. O isolamento é por usuário, caixa e domín
 ## O que depende da conta 1
 - Terraform: Cloud Run, VM do SMTP, IP fixo, firewall 25/tcp, bucket, conta de serviço.
 - Banco: schema, papel `mailflare_app` e GRANT pelo rito, com backup.
-- Segredos: `DATABASE_URL`, chave HMAC do GCS, `INBOUND_WEBHOOK_SECRET`, VAPID, sal de sessão. Valores pela conta 1.
+- Segredos: `DATABASE_URL`, chave HMAC do GCS, `INBOUND_WEBHOOK_SECRET`, VAPID, sal de sessão e `TURNSTILE_SECRET_KEY`. Valores pela conta 1. Sem `TURNSTILE_SECRET_KEY` o login, o cadastro e a recuperação de senha pela tela são recusados (a verificação falha fechada desde 24/12/2026). A chave do site (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`) entra na construção da imagem.
+- Decisão aberta: o Turnstile é serviço da Cloudflare, fora do projeto `ntask-prod-cf236`. Ou se aceita essa dependência só para o widget anti-robô, ou se troca por outro mecanismo. Até decidir, o primeiro acesso depende da chave.
 - DNS por domínio de Cartório: MX, SPF, DKIM, DMARC e PTR do IP da VM.
 - Gatilho do Cloud Build.
 

@@ -12,7 +12,8 @@ export async function verifyTurnstileToken(
 	token: unknown,
 ): Promise<boolean> {
 	const secret = env.TURNSTILE_SECRET_KEY?.trim();
-	if (!secret) return true;
+	// Sem chave do Turnstile a verificação falha: nunca libera o acesso por falta de configuração.
+	if (!secret) return false;
 	if (typeof token !== "string" || !token.trim() || token.length > 2048) return false;
 
 	let response: Response;

@@ -1,0 +1,40 @@
+# Migração do mailflare do Cloudflare Workers para o GCP (esboço)
+
+Estado em 24/12/2026. Só texto. Nada foi criado em produção. Projeto único: `ntask-prod-cf236`. Decisão do Valdiram de 07/12/2026: o mailflare migra já para o GCP. O detalhe da conta 1 está no issue 97 do nTask-coordenacao (comentários de 24/12 às 01:58).
+
+## O que o código já tem
+- Modo Node (`MAILFLARE_RUNTIME=node`): `Dockerfile`, servidor único (web, JMAP, fila, tempo real, agendador) e listener SMTP próprio (`server/index.ts`, `docs/self-hosting.md`). O Worker não precisa ser reescrito.
+- Banco PostgreSQL por `DATABASE_URL`. As migrações rodam na partida (`docs/databases.md`).
+- Blobs por `S3_*` ou `B2_*` (`src/lib/storage/b2-config.ts`). Para o GCS, o endpoint de interoperabilidade com chave HMAC. Não medi se o `B2Bucket` aceita `storage.googleapis.com`. É o primeiro teste.
+
+## Desenho
+1. Cloud Run, um serviço, mínimo de 1 instância (fila e agendador vivem no processo), timeout longo para o WebSocket.
+2. Entrada SMTP (porta 25): Cloud Run não aceita. VM pequena no Compute Engine, IP externo fixo, só o listener, entregando ao serviço por `/api/inbound` assinado (`INBOUND_WEBHOOK_SECRET`). O MX aponta para a VM.
+3. Envio: Resend no beta, com a chave de cada Cartório enviada em cada envio (`/mnt/project-files/mailflare/desenho-chave-resend-por-caixa.md`). Postal (MIT, servidor próprio) depois do beta, com a porta 25 de saída liberada pelo Google.
+4. Banco: schema próprio no `ntask-sql-prod`, papel `mailflare_app` sem DELETE, GRANT pelo rito do Banco.
+5. Blobs: um bucket do GCS, prefixo por Cartório.
+6. Segredos no Secret Manager, nomes `ntask-mailflare-prod-*`. Só os nomes entram em arquivo.
+7. Build: Cloud Build por merge na `main`, imagem com tag `{sha}`, nunca `latest`.
+8. Agendador interno para os jobs de 5 minutos e diário. Sem Cloud Scheduler.
+
+## Isolamento por Cartório
+O mailflare não conhece Cartório. O isolamento é por usuário, caixa e domínio (`src/lib/mailboxes/access.ts`). Um domínio e um usuário de serviço por Cartório. A chave JMAP fica só no MailCart, ligada ao `organization_id` do token do IdP. O `/api/seed` fica desligado em produção. Nenhuma caixa nasce sem ação do Cartório. Teste de isolamento entre dois domínios, com mutação do código, antes de ligar qualquer Cartório.
+
+## O que depende da conta 1
+- Terraform: Cloud Run, VM do SMTP, IP fixo, firewall 25/tcp, bucket, conta de serviço.
+- Banco: schema, papel `mailflare_app` e GRANT pelo rito, com backup.
+- Segredos: `DATABASE_URL`, chave HMAC do GCS, `INBOUND_WEBHOOK_SECRET`, VAPID, sal de sessão. Valores pela conta 1.
+- DNS por domínio de Cartório: MX, SPF, DKIM, DMARC e PTR do IP da VM.
+- Gatilho do Cloud Build.
+
+## O que é desta conta (2)
+1. mailflare: perfil de produção do container para o GCP, seed e Cloudflare desligados, healthcheck, teste de blobs no GCS.
+2. mailflare: teste de isolamento entre dois domínios.
+3. mailflare: ler o cabeçalho `X-Mailflare-Resend-Key` no envio JMAP.
+4. nTask-mailcart: adaptador JMAP (mesclado, atrás da flag `MAILFLARE_JMAP_ENABLED`, desligada).
+
+## Antes de ligar a flag
+Os 10 passos de conferência com o mailflare real (`roteiro-conferencia-real.md`, issue 97), feitos pelo Duet 1: sincronizar, ler, enviar com e sem anexo, chave revogada, dois Cartórios.
+
+## Não medido
+Teste de blobs no GCS, custo da instância mínima, entrega do SMTP de entrada pela VM. Nada disso foi executado.

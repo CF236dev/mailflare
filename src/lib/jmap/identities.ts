@@ -100,7 +100,7 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 				mailboxId: identity.mailboxId,
 				attachments,
 				publicOrigin: ctx.origin,
-			});
+			}, ctx.resendKey ? { resendKey: ctx.resendKey } : undefined);
 			try {
 				await deleteMessageWithObjects(ctx.env, ctx.db, draft.id, draft.rawR2Key);
 			} catch (error) {

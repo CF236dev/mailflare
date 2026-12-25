@@ -53,8 +53,15 @@ export type SendEmailInput = {
 const MAX_RECIPIENTS = 50;
 const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
 
+/** Per-call values that must never reach the stored job payload or the queue. */
+export type SendEmailOptions = {
+	/** Resend key of the caller, used for this delivery only instead of the installation key. */
+	resendKey?: string;
+};
+
 type PreparedDelivery = {
 	input: SendEmailInput;
+	resendKey?: string;
 	messageId: string;
 	jobId: string;
 	from: string;
@@ -82,7 +89,13 @@ function toRecipientList(value: string | string[] | undefined): string[] {
 export async function sendEmail(
 	env: CloudflareEnv,
 	input: SendEmailInput,
+	options: SendEmailOptions = {},
 ): Promise<{ messageId: string; scheduled?: boolean; undoSeconds?: number; undoRemainingMs?: number; scheduledAt?: string }> {
+	// A caller-supplied key lives only in this call. A held or scheduled send
+	// would need it later, from the queue, so those are refused up front.
+	if (options.resendKey && (input.scheduledAt || input.undoSend)) {
+		throw new Error("A send with a caller-supplied Resend key cannot be scheduled or held for undo");
+	}
 	const db = getDb(env);
 	const sender = await getAuthorizedSenderAddress(env, input);
 	const attachments = input.attachments ?? [];
@@ -174,6 +187,7 @@ export async function sendEmail(
 	const delivery: PreparedDelivery = {
 		input: { ...input, attachments: undefined },
 		messageId,
+		resendKey: options.resendKey,
 		jobId,
 		from: sender.fromAddr,
 		mailboxId: sender.mailboxId,
@@ -202,11 +216,11 @@ export async function sendEmail(
 }
 
 async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Promise<void> {
-	const { input, messageId, jobId, from, mailboxId, to, cc, bcc, headers, attachments } = delivery;
+	const { input, messageId, jobId, from, mailboxId, to, cc, bcc, headers, attachments, resendKey } = delivery;
 	const db = getDb(env);
 	const toAddr = joinEmailAddressList(to);
 	try {
-		const provider = await getOutboundProviderConfig(env, from);
+		const provider = await getOutboundProviderConfig(env, from, { resendKey });
 		// Cloudflare's 5 MiB cap forces big files into download links; Resend takes
 		// the attachments directly (the admin's outgoing limit still applies).
 		const prepared = provider.provider === "cloudflare"

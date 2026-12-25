@@ -1,6 +1,6 @@
 import { getDb } from "@/db";
 import { authenticateApiRequest, hasScope } from "@/lib/api/key-auth";
-import { LIMITS } from "./constants";
+import { LIMITS, RESEND_KEY_HEADER } from "./constants";
 import { corsHeaders, JmapError, problemResponse } from "./errors";
 import { readBlob, storeUpload } from "./blobs";
 import { processRequest, sessionState, validateRequest } from "./processor";
@@ -38,6 +38,8 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 		return new Response(JSON.stringify({ error: "This API key does not have the jmap scope" }), { status: 403, headers: JSON_HEADERS });
 	}
 	const ctx: JmapContext = { env, db: getDb(env), auth, accountId: auth.userId, origin: env.APP_URL?.trim() || url.origin, createdIds: {} };
+	const resendKey = request.headers.get(RESEND_KEY_HEADER)?.trim();
+	if (resendKey) ctx.resendKey = resendKey;
 
 	if (path === "/jmap/session" && request.method === "GET") {
 		return new Response(JSON.stringify(buildSession(ctx, await sessionState(ctx))), { headers: JSON_HEADERS });

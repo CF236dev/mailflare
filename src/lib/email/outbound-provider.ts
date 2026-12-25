@@ -34,8 +34,16 @@ export async function getResendClient(env: CloudflareEnv): Promise<ResendClient>
 	return resendClient(env, apiKey);
 }
 
-/** The provider for the domain a message is sent from. */
-export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress: string): Promise<OutboundProviderConfig> {
+/**
+ * The provider for the domain a message is sent from. A `resendKey` supplied by
+ * the caller replaces the installation key for this one delivery when the
+ * domain sends through Resend; it is ignored for any other provider.
+ */
+export async function getOutboundProviderConfig(
+	env: CloudflareEnv,
+	fromAddress: string,
+	options: { resendKey?: string } = {},
+): Promise<OutboundProviderConfig> {
 	const hostname = getEmailAddress(fromAddress).split("@")[1]?.toLowerCase();
 	const [domain] = hostname
 		? await getDb(env).select({ provider: domains.sendingProvider }).from(domains).where(eq(domains.hostname, hostname)).limit(1)
@@ -43,7 +51,10 @@ export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress:
 	if (!domain || domain.provider === "none") {
 		throw new Error(`Sending is not set up for ${hostname ?? "this domain"}. Choose a sending provider on the Domains page.`);
 	}
-	if (domain.provider === "resend") return { provider: "resend", apiKey: (await getResendClient(env)).apiKey };
+	if (domain.provider === "resend") {
+		const callerKey = options.resendKey?.trim();
+		return { provider: "resend", apiKey: callerKey || (await getResendClient(env)).apiKey };
+	}
 	if (domain.provider === "ses") return { provider: "ses", config: await requireAwsConfig(env) };
 	return { provider: "cloudflare" };
 }

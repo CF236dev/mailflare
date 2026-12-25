@@ -2502,5 +2502,14 @@
 	"account.openApps": "Abrir el menú de aplicaciones",
 	"account.signOutAccountConfirm": "¿Cerrar la sesión de {name} ({email})? Tendrás que volver a iniciar sesión para usar esta cuenta.",
 	"invite.acceptedLabel": "Aceptada",
-	"invite.declinedLabel": "Rechazada"
+	"invite.declinedLabel": "Rechazada",
+	"auth.forgot.hint": "Usa el correo con el que inicias sesión. El enlace se envía al correo de recuperación guardado en tu cuenta.",
+	"update.autoUpdate": "Actualizar automáticamente",
+	"update.autoUpdateFailed": "No se pudo guardar el ajuste de actualización automática",
+	"update.autoUpdateHint": "Instala por sí solo las nuevas versiones y los cambios de la base de datos.",
+	"update.availableCommits.one": "Hay {count} cambio nuevo disponible (último {target}).",
+	"update.availableCommits.other": "Hay {count} cambios nuevos disponibles (último {target}).",
+	"update.channel": "Actualizar cuando haya",
+	"update.channelCommit": "Cualquier cambio nuevo",
+	"update.channelRelease": "Una versión nueva"
 }

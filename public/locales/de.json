@@ -2487,5 +2487,14 @@
 	"account.openApps": "App-Menü öffnen",
 	"account.signOutAccountConfirm": "{name} ({email}) abmelden? Sie müssen sich erneut anmelden, um dieses Konto zu verwenden.",
 	"invite.acceptedLabel": "Angenommen",
-	"invite.declinedLabel": "Abgelehnt"
+	"invite.declinedLabel": "Abgelehnt",
+	"auth.forgot.hint": "Verwende die E-Mail-Adresse, mit der du dich anmeldest. Der Link wird an die in deinem Konto gespeicherte Wiederherstellungsadresse gesendet.",
+	"update.autoUpdate": "Automatisch aktualisieren",
+	"update.autoUpdateFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden",
+	"update.autoUpdateHint": "Neue Versionen und Datenbankänderungen selbstständig installieren.",
+	"update.availableCommits.one": "{count} neue Änderung ist verfügbar (neueste {target}).",
+	"update.availableCommits.other": "{count} neue Änderungen sind verfügbar (neueste {target}).",
+	"update.channel": "Aktualisieren bei",
+	"update.channelCommit": "Jeder neuen Änderung",
+	"update.channelRelease": "Einer neuen Version"
 }

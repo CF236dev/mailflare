@@ -2487,5 +2487,14 @@
 	"account.openApps": "App-menu openen",
 	"account.signOutAccountConfirm": "{name} ({email}) afmelden? Je moet opnieuw inloggen om dit account te gebruiken.",
 	"invite.acceptedLabel": "Geaccepteerd",
-	"invite.declinedLabel": "Afgewezen"
+	"invite.declinedLabel": "Afgewezen",
+	"auth.forgot.hint": "Gebruik het e-mailadres waarmee je inlogt. De link wordt verzonden naar het herstel-e-mailadres dat bij je account is opgeslagen.",
+	"update.autoUpdate": "Automatisch bijwerken",
+	"update.autoUpdateFailed": "De instelling voor automatisch bijwerken kon niet worden opgeslagen",
+	"update.autoUpdateHint": "Installeert nieuwe releases en databasewijzigingen vanzelf.",
+	"update.availableCommits.one": "{count} nieuwe wijziging is beschikbaar (nieuwste {target}).",
+	"update.availableCommits.other": "{count} nieuwe wijzigingen zijn beschikbaar (nieuwste {target}).",
+	"update.channel": "Bijwerken bij",
+	"update.channelCommit": "Elke nieuwe wijziging",
+	"update.channelRelease": "Een nieuwe versie"
 }

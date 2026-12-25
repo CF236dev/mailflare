@@ -2502,5 +2502,14 @@
 	"account.openApps": "Apri il menu delle app",
 	"account.signOutAccountConfirm": "Disconnettere {name} ({email})? Dovrai accedere di nuovo per usare questo account.",
 	"invite.acceptedLabel": "Accettato",
-	"invite.declinedLabel": "Rifiutato"
+	"invite.declinedLabel": "Rifiutato",
+	"auth.forgot.hint": "Usa l'email con cui accedi. Il link viene inviato all'email di recupero salvata nel tuo account.",
+	"update.autoUpdate": "Aggiorna automaticamente",
+	"update.autoUpdateFailed": "Impossibile salvare l'impostazione di aggiornamento automatico",
+	"update.autoUpdateHint": "Installa da solo le nuove versioni e le modifiche al database.",
+	"update.availableCommits.one": "È disponibile {count} nuova modifica (ultima {target}).",
+	"update.availableCommits.other": "Sono disponibili {count} nuove modifiche (ultima {target}).",
+	"update.channel": "Aggiorna quando c'è",
+	"update.channelCommit": "Qualsiasi nuova modifica",
+	"update.channelRelease": "Una nuova versione"
 }

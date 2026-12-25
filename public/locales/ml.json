@@ -2487,5 +2487,14 @@
 	"account.openApps": "ആപ്പ് മെനു തുറക്കുക",
 	"account.signOutAccountConfirm": "{name} ({email}) സൈൻ ഔട്ട് ചെയ്യണോ? ഈ അക്കൗണ്ട് ഉപയോഗിക്കാൻ നിങ്ങൾ വീണ്ടും സൈൻ ഇൻ ചെയ്യണം.",
 	"invite.acceptedLabel": "സ്വീകരിച്ചു",
-	"invite.declinedLabel": "നിരസിച്ചു"
+	"invite.declinedLabel": "നിരസിച്ചു",
+	"auth.forgot.hint": "നിങ്ങൾ സൈൻ ഇൻ ചെയ്യുന്ന ഇമെയിൽ ഉപയോഗിക്കുക. ലിങ്ക് നിങ്ങളുടെ അക്കൗണ്ടിൽ സേവ് ചെയ്ത വീണ്ടെടുക്കൽ ഇമെയിലിലേക്ക് അയയ്ക്കും.",
+	"update.autoUpdate": "സ്വയമേവ അപ്ഡേറ്റ് ചെയ്യുക",
+	"update.autoUpdateFailed": "ഓട്ടോ-അപ്ഡേറ്റ് ക്രമീകരണം സേവ് ചെയ്യാനായില്ല",
+	"update.autoUpdateHint": "പുതിയ റിലീസുകളും ഡാറ്റാബേസ് മാറ്റങ്ങളും തനിയെ ഇൻസ്റ്റാൾ ചെയ്യുന്നു.",
+	"update.availableCommits.one": "{count} പുതിയ മാറ്റം ലഭ്യമാണ് (ഏറ്റവും പുതിയത് {target}).",
+	"update.availableCommits.other": "{count} പുതിയ മാറ്റങ്ങൾ ലഭ്യമാണ് (ഏറ്റവും പുതിയത് {target}).",
+	"update.channel": "അപ്ഡേറ്റ് ചെയ്യുക ഉള്ളപ്പോൾ",
+	"update.channelCommit": "ഏത് പുതിയ മാറ്റവും",
+	"update.channelRelease": "പുതിയ പതിപ്പ്"
 }

@@ -2487,5 +2487,14 @@
 	"account.openApps": "Buɗe menu na manhajoji",
 	"account.signOutAccountConfirm": "Fita daga {name} ({email})? Za ku sake shiga domin amfani da wannan asusun.",
 	"invite.acceptedLabel": "An karɓa",
-	"invite.declinedLabel": "An ƙi"
+	"invite.declinedLabel": "An ƙi",
+	"auth.forgot.hint": "Yi amfani da imel ɗin da kake shiga da shi. Ana aika hanyar haɗin zuwa imel ɗin dawo da asusu da aka adana a asusunka.",
+	"update.autoUpdate": "Sabunta kai tsaye",
+	"update.autoUpdateFailed": "An kasa adana saitin sabuntawa ta atomatik",
+	"update.autoUpdateHint": "Yana shigar da sababbin sigogi da sauye-sauyen bayanai da kansa.",
+	"update.availableCommits.one": "Akwai sabon canji {count} (na ƙarshe {target}).",
+	"update.availableCommits.other": "Akwai sababbin canje-canje {count} (na ƙarshe {target}).",
+	"update.channel": "Sabunta idan akwai",
+	"update.channelCommit": "Kowane sabon canji",
+	"update.channelRelease": "Sabon siga"
 }

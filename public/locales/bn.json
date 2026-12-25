@@ -2487,5 +2487,14 @@
 	"account.openApps": "অ্যাপ মেনু খুলুন",
 	"account.signOutAccountConfirm": "{name} ({email}) সাইন আউট করবেন? এই অ্যাকাউন্ট ব্যবহার করতে আপনাকে আবার সাইন ইন করতে হবে।",
 	"invite.acceptedLabel": "গৃহীত",
-	"invite.declinedLabel": "প্রত্যাখ্যাত"
+	"invite.declinedLabel": "প্রত্যাখ্যাত",
+	"auth.forgot.hint": "আপনি যে ইমেল দিয়ে সাইন ইন করেন সেটি ব্যবহার করুন। লিঙ্কটি আপনার অ্যাকাউন্টে সংরক্ষিত পুনরুদ্ধার ইমেলে পাঠানো হয়।",
+	"update.autoUpdate": "স্বয়ংক্রিয়ভাবে আপডেট করুন",
+	"update.autoUpdateFailed": "স্বয়ংক্রিয় আপডেটের সেটিং সংরক্ষণ করা যায়নি",
+	"update.autoUpdateHint": "নতুন রিলিজ ও ডেটাবেস পরিবর্তন নিজে থেকেই ইনস্টল করে।",
+	"update.availableCommits.one": "{count}টি নতুন পরিবর্তন উপলব্ধ (সর্বশেষ {target})।",
+	"update.availableCommits.other": "{count}টি নতুন পরিবর্তন উপলব্ধ (সর্বশেষ {target})।",
+	"update.channel": "আপডেট করুন যখন থাকে",
+	"update.channelCommit": "যেকোনো নতুন পরিবর্তন",
+	"update.channelRelease": "একটি নতুন সংস্করণ"
 }

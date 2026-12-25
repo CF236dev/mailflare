@@ -2547,5 +2547,14 @@
 	"account.openApps": "فتح قائمة التطبيقات",
 	"account.signOutAccountConfirm": "تسجيل خروج {name} ({email})؟ ستحتاج إلى تسجيل الدخول مرة أخرى لاستخدام هذا الحساب.",
 	"invite.acceptedLabel": "تم القبول",
-	"invite.declinedLabel": "تم الرفض"
+	"invite.declinedLabel": "تم الرفض",
+	"auth.forgot.hint": "استخدم البريد الإلكتروني الذي تسجّل الدخول به. يُرسل الرابط إلى بريد الاسترداد المحفوظ في حسابك.",
+	"update.autoUpdate": "التحديث تلقائيًا",
+	"update.autoUpdateFailed": "تعذّر حفظ إعداد التحديث التلقائي",
+	"update.autoUpdateHint": "تثبيت الإصدارات الجديدة وتغييرات قاعدة البيانات تلقائيًا.",
+	"update.availableCommits.one": "يتوفر تغيير جديد واحد ({count}) (الأحدث {target}).",
+	"update.availableCommits.other": "يتوفر {count} تغييرات جديدة (الأحدث {target}).",
+	"update.channel": "التحديث عند وجود",
+	"update.channelCommit": "أي تغيير جديد",
+	"update.channelRelease": "إصدار جديد"
 }

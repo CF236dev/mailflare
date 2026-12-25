@@ -2483,5 +2483,13 @@
 	"account.openApps": "เปิดเมนูแอป",
 	"account.signOutAccountConfirm": "ออกจากระบบ {name} ({email}) หรือไม่ คุณต้องลงชื่อเข้าใช้อีกครั้งเพื่อใช้บัญชีนี้",
 	"invite.acceptedLabel": "ตอบรับแล้ว",
-	"invite.declinedLabel": "ปฏิเสธแล้ว"
+	"invite.declinedLabel": "ปฏิเสธแล้ว",
+	"auth.forgot.hint": "ใช้อีเมลที่คุณใช้ลงชื่อเข้าใช้ ลิงก์จะถูกส่งไปยังอีเมลกู้คืนที่บันทึกไว้ในบัญชีของคุณ",
+	"update.autoUpdate": "อัปเดตอัตโนมัติ",
+	"update.autoUpdateFailed": "ไม่สามารถบันทึกการตั้งค่าอัปเดตอัตโนมัติได้",
+	"update.autoUpdateHint": "ติดตั้งรุ่นใหม่และการเปลี่ยนแปลงฐานข้อมูลเองโดยอัตโนมัติ",
+	"update.availableCommits.other": "มีการเปลี่ยนแปลงใหม่ {count} รายการ (ล่าสุด {target})",
+	"update.channel": "อัปเดตเมื่อมี",
+	"update.channelCommit": "การเปลี่ยนแปลงใหม่ใดก็ตาม",
+	"update.channelRelease": "เวอร์ชันใหม่"
 }

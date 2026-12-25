@@ -2483,5 +2483,13 @@
 	"account.openApps": "Buka menu apl",
 	"account.signOutAccountConfirm": "Log keluar {name} ({email})? Anda perlu log masuk semula untuk menggunakan akaun ini.",
 	"invite.acceptedLabel": "Diterima",
-	"invite.declinedLabel": "Ditolak"
+	"invite.declinedLabel": "Ditolak",
+	"auth.forgot.hint": "Gunakan e-mel yang anda gunakan untuk log masuk. Pautan dihantar ke e-mel pemulihan yang disimpan pada akaun anda.",
+	"update.autoUpdate": "Kemas kini secara automatik",
+	"update.autoUpdateFailed": "Tidak dapat menyimpan tetapan kemas kini automatik",
+	"update.autoUpdateHint": "Memasang keluaran baharu dan perubahan pangkalan data dengan sendirinya.",
+	"update.availableCommits.other": "{count} perubahan baharu tersedia (terkini {target}).",
+	"update.channel": "Kemas kini apabila ada",
+	"update.channelCommit": "Sebarang perubahan baharu",
+	"update.channelRelease": "Versi baharu"
 }

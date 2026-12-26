@@ -164,6 +164,13 @@ export async function processWebhookRetry(
 	env: CloudflareEnv,
 	message: WebhookRetryMessage,
 ): Promise<void> {
+	// A manual retry may have settled the delivery while this timer was waiting.
+	const [delivery] = await getDb(env)
+		.select({ status: webhookDeliveries.status })
+		.from(webhookDeliveries)
+		.where(eq(webhookDeliveries.id, message.deliveryId))
+		.limit(1);
+	if (delivery?.status !== "retrying") return;
 	await runDelivery(env, message.deliveryId);
 }
 

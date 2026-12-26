@@ -60,7 +60,7 @@ export function jmapRateLimiters(source: Record<string, string | undefined> = pr
 		return raw && /^\d+$/.test(raw) ? Number(raw) : fallback;
 	};
 	const perKey = perMinute("JMAP_RATE_LIMIT_PER_MINUTE", 300);
-	const perClient = perMinute("JMAP_CLIENT_RATE_LIMIT_PER_MINUTE", 1200);
+	const perClient = perMinute("JMAP_CLIENT_RATE_LIMIT_PER_MINUTE", 6000);
 	return {
 		JMAP_RATE_LIMIT: perKey > 0 ? openRateLimiter(perKey, 60) : undefined,
 		JMAP_CLIENT_RATE_LIMIT: perClient > 0 ? openRateLimiter(perClient, 60) : undefined,

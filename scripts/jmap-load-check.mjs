@@ -45,6 +45,8 @@ const { jmapRateLimiters } = await load("misc");
 const { SqliteDatabase } = await load("database");
 const { applyMigrations } = await load("migrate");
 
+// Padrões do modo Node (server/runtime/misc.ts).
+const PER_CLIENT = 6000;
 const USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail", "urn:ietf:params:jmap:submission"];
 const failures = [];
 const check = (ok, text) => { if (!ok) failures.push(text); };
@@ -147,10 +149,10 @@ const count = (results, status) => results.filter((r) => r.status === status).le
 // 3. Todos os Cartórios atrás de um endereço só, como o MailCart chega: o orçamento por endereço é somado.
 {
 	const f = await install(jmapRateLimiters({}));
-	const perTenant = Math.ceil(1500 / cartorios);
+	const perTenant = Math.ceil((PER_CLIENT * 1.25) / cartorios);
 	const results = await Promise.all(f.tenants.flatMap((t) => Array.from({ length: perTenant }, async () => ({ t, ...(await read(f, t, "10.0.3.1")) }))));
 	const starved = f.tenants.filter((t) => !results.some((r) => r.t === t && r.status === 200)).length;
-	check(count(results, 200) === 1200, `3: ${count(results, 200)} aceitos de um endereço só, esperava 1200`);
+	check(count(results, 200) === Math.min(PER_CLIENT, results.length), `3: ${count(results, 200)} aceitos de um endereço só, esperava ${PER_CLIENT}`);
 	print(`3. ${cartorios} Cartórios atrás de um endereço só, ${perTenant} pedidos cada (${results.length} no minuto): ${count(results, 200)} aceitos, ${count(results, 429)} recusados. Cartórios sem nenhum pedido aceito: ${starved}.`);
 	f.close();
 }
@@ -158,11 +160,11 @@ const count = (results, status) => results.filter((r) => r.status === status).le
 // 4. Adivinhação de chave: recusada pelo orçamento do endereço, sem gastar o de nenhuma chave.
 {
 	const f = await install(jmapRateLimiters({}));
-	const guesses = await Promise.all(Array.from({ length: 1500 }, (_, i) => f.call({ key: `mf_chave_falsa_${i}` }, [], "10.0.4.1")));
+	const guesses = await Promise.all(Array.from({ length: PER_CLIENT * 1.25 }, (_, i) => f.call({ key: `mf_chave_falsa_${i}` }, [], "10.0.4.1")));
 	const real = await read(f, f.tenants[0], "10.0.4.2");
-	check(count(guesses, 401) === 1200 && count(guesses, 429) === 300, `4: ${count(guesses, 401)} respostas 401 e ${count(guesses, 429)} respostas 429, esperava 1200 e 300`);
+	check(count(guesses, 401) === PER_CLIENT && count(guesses, 429) === PER_CLIENT / 4, `4: ${count(guesses, 401)} respostas 401 e ${count(guesses, 429)} respostas 429, esperava ${PER_CLIENT} e ${PER_CLIENT / 4}`);
 	check(real.status === 200, `4: a chave certa de outro endereço respondeu ${real.status}`);
-	print(`4. 1500 chaves falsas de um endereço: ${count(guesses, 401)} respostas 401, ${count(guesses, 429)} respostas 429. Chave certa de outro endereço: ${real.status}.`);
+	print(`4. ${guesses.length} chaves falsas de um endereço: ${count(guesses, 401)} respostas 401, ${count(guesses, 429)} respostas 429. Chave certa de outro endereço: ${real.status}.`);
 	f.close();
 }
 

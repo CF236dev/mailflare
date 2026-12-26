@@ -128,7 +128,7 @@ test("no servidor próprio o limite vem ligado, com teto conservador, e só o ze
 	};
 	const defaults = jmapRateLimiters({});
 	assert.equal(await count(defaults.JMAP_RATE_LIMIT, "k"), 300);
-	assert.equal(await count(defaults.JMAP_CLIENT_RATE_LIMIT, "c"), 1200);
+	assert.equal(await count(defaults.JMAP_CLIENT_RATE_LIMIT, "c"), 6000);
 	const tuned = jmapRateLimiters({ JMAP_RATE_LIMIT_PER_MINUTE: "5", JMAP_CLIENT_RATE_LIMIT_PER_MINUTE: " 7 " });
 	assert.equal(await count(tuned.JMAP_RATE_LIMIT, "k"), 5);
 	assert.equal(await count(tuned.JMAP_CLIENT_RATE_LIMIT, "c"), 7);
@@ -139,6 +139,6 @@ test("no servidor próprio o limite vem ligado, com teto conservador, e só o ze
 	for (const bad of ["", "abc", "-1", "1.5", "off"]) {
 		const limiters = jmapRateLimiters({ JMAP_RATE_LIMIT_PER_MINUTE: bad, JMAP_CLIENT_RATE_LIMIT_PER_MINUTE: bad });
 		assert.equal(await count(limiters.JMAP_RATE_LIMIT, "k"), 300, `valor "${bad}"`);
-		assert.equal(await count(limiters.JMAP_CLIENT_RATE_LIMIT, "c"), 1200, `valor "${bad}"`);
+		assert.equal(await count(limiters.JMAP_CLIENT_RATE_LIMIT, "c"), 6000, `valor "${bad}"`);
 	}
 });

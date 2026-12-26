@@ -22,9 +22,10 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 
 	if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
 	if (path === "/.well-known/jmap") {
+		// The redirect is relative: behind a proxy the request carries the listen address, not the public one.
 		// Answer in place when credentials are present: iOS (CFNetwork) drops the Authorization header when
 		// following a redirect, so a 301 to /jmap/session reaches us unauthenticated and the client sees 401.
-		if (!request.headers.get("Authorization")) return Response.redirect(`${url.origin}/jmap/session`, 301);
+		if (!request.headers.get("Authorization")) return new Response(null, { status: 301, headers: { Location: "/jmap/session", ...corsHeaders() } });
 		path = "/jmap/session";
 	}
 	if (!path.startsWith("/jmap/")) return null;

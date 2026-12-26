@@ -118,3 +118,11 @@ test("o temporizador não repete a entrega que a pessoa já refez pela tela", as
 	await processWebhookRetry(f.env, { kind: "webhook.retry", deliveryId: "esperando" });
 	assert.deepEqual(f.calls, ["esperando"]);
 });
+
+test("temporizador atrasado junto com a retomada chama o destino uma vez", async (t) => {
+	const f = await fixture(t);
+	f.delivery("atrasada", "retrying", { retry: -2 * MINUTE });
+	const timer = { kind: "webhook.retry", deliveryId: "atrasada" };
+	await Promise.all([processWebhookRetry(f.env, timer), recoverOverdueWebhooks(f.env, f.now), processWebhookRetry(f.env, timer)]);
+	assert.deepEqual(f.calls, ["atrasada"]);
+});

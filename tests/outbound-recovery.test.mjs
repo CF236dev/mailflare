@@ -108,3 +108,18 @@ test("a recusa de um envio fica registrada, não se repete e não segura os outr
 	await recoverOverdueSends(f.env, f.now);
 	assert.deepEqual(f.subjects, ["ruim", "bom"]);
 });
+
+test("anexo que não pôde ser lido deixa o envio na fila, e a rodada seguinte envia com ele", async (t) => {
+	const f = await fixture(t);
+	f.job("com-anexo", -10 * MINUTE);
+	f.sql.prepare("INSERT INTO message_attachments (id, message_id, filename, content_type, size, r2_key, created_at) VALUES ('anexo', 'msg-com-anexo', 'ato.pdf', 'application/pdf', 3, 'anexos/ato', 1)").run();
+	let online = false;
+	f.env.BUCKET = { get: async () => { if (!online) throw new Error("bucket fora"); return { arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }; } };
+	assert.deepEqual(await recoverOverdueSends(f.env, f.now), { processed: 0, failed: 1 });
+	assert.equal(f.status("com-anexo"), "queued");
+	assert.deepEqual(f.subjects, []);
+	online = true;
+	assert.deepEqual(await recoverOverdueSends(f.env, f.now), { processed: 1, failed: 0 });
+	assert.deepEqual(f.subjects, ["com-anexo"]);
+	assert.equal(f.status("com-anexo"), "sent");
+});

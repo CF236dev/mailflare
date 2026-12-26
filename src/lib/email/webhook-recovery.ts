@@ -2,15 +2,13 @@ import { and, asc, eq, gte, lte, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { webhookDeliveries, webhooks } from "@/db/schema";
 import { describeErrorForLog } from "./safe-error";
-import { runDelivery } from "./webhooks";
+import { runDelivery, WEBHOOK_CLAIM_MS } from "./webhooks";
 
 const MINUTE_MS = 60 * 1000;
 /** Leaves a retry that just came due to the queue's own timer. */
 const GRACE_MS = MINUTE_MS;
 /** A first attempt ends within seconds; one still pending after this was cut by a stop. */
 const PENDING_MS = 5 * MINUTE_MS;
-/** While claimed, no other round picks the row; long enough for one attempt. */
-const CLAIM_MS = 5 * MINUTE_MS;
 /** Older events are left for the manual retry button instead of surprising the receiver. */
 const MAX_AGE_MS = 24 * 60 * MINUTE_MS;
 const BATCH = 20;
@@ -40,7 +38,7 @@ export async function recoverOverdueWebhooks(env: CloudflareEnv, now = new Date(
 		try {
 			const [claimed] = await db
 				.update(webhookDeliveries)
-				.set({ status: "retrying", nextRetryAt: at(CLAIM_MS) })
+				.set({ status: "retrying", nextRetryAt: at(WEBHOOK_CLAIM_MS) })
 				.where(and(eq(webhookDeliveries.id, id), overdue))
 				.returning({ id: webhookDeliveries.id });
 			if (!claimed) return;

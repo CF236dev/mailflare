@@ -93,3 +93,12 @@ A ausência da linha por 15 minutos também é alerta: o agendador parou.
 2. Na instância temporária: `npm run -s restore:check -- compare "$URL_RESTAURADA" antes.json`. Sai com código 1 se algo não bate.
 
 Só lê. Mostra contagens e ids, sem conteúdo. Com as variáveis `S3_*` ou `B2_*`, confere também se o MIME e os anexos existem no bucket. Defina `MAILFLARE_DB_DIALECT=postgres`. A contagem só bate se nada for gravado entre o backup e a foto: use a recuperação por ponto no tempo na hora exata da foto.
+
+## Telas fechadas e criação de caixa
+O servidor de produção responde só a `/api/health`, `/jmap/*`, `/.well-known/jmap` e às entregas assinadas em `/api/inbound` (`server/runtime/served-paths.ts`). O resto recebe 404 antes de chegar ao Next. Motivo: o login das telas não passa pelo IdP, e em banco vazio a primeira visita a `/setup` criava o administrador. Não há variável que abra as telas. Abrir exige PR. Fora do modo de produção (`NODE_ENV` diferente de `production`) as telas seguem abertas para o desenvolvimento local, e a imagem do `Dockerfile` não roda nesse modo.
+
+Com as telas fechadas, `TURNSTILE_SECRET_KEY` deixa de ser necessária no servidor. A decisão sobre o login web continua com o Duet 1.
+
+A caixa nasce por comando, com o mesmo papel do aplicativo: `node dist/mailbox-create.mjs <endereço> [nome] [--sending=resend|none] [--receiving=resend|none]`. A chave JMAP entra pela variável `MAILBOX_JMAP_KEY` (começa com `ep_` e tem mais 32 caracteres ou mais). O banco guarda só o hash e o comando não imprime a chave. Cada caixa tem conta própria, sem senha, então a chave lê só aquela caixa. Repetir o comando não muda nada.
+
+`APP_URL` com o endereço público é obrigatória no servidor: sem ela a sessão JMAP devolve o endereço interno.

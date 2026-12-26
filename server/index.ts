@@ -14,6 +14,7 @@ import { applyPendingMigrations } from "@/lib/migrations/service";
 import { isImportJobMessage, isInboundQueueMessage, isWebhookRetryMessage } from "../worker-utils";
 import { createNodeRuntime } from "./runtime/env";
 import { applyMigrations } from "./runtime/migrate";
+import { isServedPath } from "./runtime/served-paths";
 import { installSafeConsole } from "./runtime/safe-console";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
@@ -59,6 +60,10 @@ async function main() {
 	const trustProxy = ["1", "true", "yes"].includes((process.env.TRUST_PROXY ?? "").toLowerCase());
 
 	const server = createServer((request, response) => {
+		if (!dev && !isServedPath(request.url ?? "/")) {
+			response.writeHead(404, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"Not found"}');
+			return;
+		}
 		// The only client IP that cannot be forged is the socket's. Next sees
 		// re-serialized headers, so stamp the resolved IP into a private header
 		// after removing every client-supplied forwarding header — otherwise a
@@ -79,7 +84,8 @@ async function main() {
 	const wss = new WebSocketServer({ noServer: true });
 	server.on("upgrade", (request, socket, head) => {
 		const { pathname } = parse(request.url ?? "/");
-		if (pathname !== "/api/realtime") {
+		// The socket belongs to the screens, which production does not serve.
+		if (!dev || pathname !== "/api/realtime") {
 			// Next's own dev-mode HMR socket, or anything else, is not ours.
 			if (dev) app.getUpgradeHandler()(request, socket, head);
 			else socket.destroy();

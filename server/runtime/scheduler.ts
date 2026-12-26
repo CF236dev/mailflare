@@ -9,12 +9,23 @@ import { runFollowUpReminders } from "@/lib/follow-ups/service";
 import { runCalendarReminders } from "@/lib/calendar/reminders";
 import { sweepImportJobs } from "@/lib/import/jobs";
 import { sweepOrphanedRawMail } from "@/lib/email/raw-sweeper";
+import { recoverUnprocessedInbound } from "@/lib/email/inbound-recovery";
+import { describeErrorForLog } from "@/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "@/lib/messages/actions/claims";
 
 /** Fire the daily 02:00 UTC backup and the recurring maintenance jobs, matching the cron triggers in wrangler.jsonc. */
 export function startScheduler(env: CloudflareEnv) {
 	let lastRunDay = "";
+	// The queue is in memory: mail accepted before a restart or during a database outage is
+	// still in the bucket. Pick it up now and every five minutes.
+	const recoverInbound = () => {
+		recoverUnprocessedInbound(env).catch((error) => console.error("Inbound recovery failed", describeErrorForLog(error)));
+	};
+	recoverInbound();
+	let ticks = 0;
 	const timer = setInterval(() => {
+		ticks += 1;
+		if (ticks % 5 === 0) recoverInbound();
 		runAgentMaintenance(env).catch((error) => console.error("Agent maintenance failed", error));
 		runTrashRetention(env).catch((error) => console.error("Trash retention failed", error));
 		sweepImportJobs(env).catch((error) => console.error("Import job sweep failed", error));

@@ -18,6 +18,7 @@ import { ensureTrackingToken, getTrackingHostForSender } from "@/lib/tracking/op
 import { setFollowUp } from "@/lib/follow-ups/service";
 import { buildTrackingPixelUrl, injectTrackingPixel, resolveTrackingOrigin } from "@/lib/tracking/open-tracking-utils";
 import { getComposePreferences } from "@/lib/compose/preferences";
+import { describeErrorForLog, publicErrorMessage } from "./safe-error";
 
 export type SendEmailInput = {
 	userId: string;
@@ -281,7 +282,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 		await db.update(outboundJobs).set({ status: "sent", updatedAt: new Date() }).where(eq(outboundJobs.id, jobId));
 		if (input.followUpDays) {
 			// The message is already out; a reminder that cannot be stored must not fail the send.
-			await setFollowUp(env, { messageId, userId: input.userId, days: input.followUpDays }).catch((error) => console.error("Follow-up reminder skipped", error));
+			await setFollowUp(env, { messageId, userId: input.userId, days: input.followUpDays }).catch((error) => console.error("Follow-up reminder skipped", describeErrorForLog(error)));
 		}
 
 		await dispatchWebhooks(env, input.userId, "message.outbound", {
@@ -298,7 +299,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			metadata: { to: toAddr, cc: cc.length ? joinEmailAddressList(cc) : undefined, subject: input.subject },
 		});
 	} catch (err) {
-		const error = err instanceof Error ? err.message : "Send failed";
+		const error = publicErrorMessage(err);
 		await db.update(messages).set({ status: "failed" }).where(eq(messages.id, messageId));
 		await db
 			.update(outboundJobs)
@@ -321,7 +322,7 @@ async function withTrackingPixel(env: CloudflareEnv, messageId: string, from: st
 		const token = await ensureTrackingToken(env, messageId);
 		return injectTrackingPixel(html, buildTrackingPixelUrl(origin, token));
 	} catch (error) {
-		console.error("Read receipt skipped", error);
+		console.error("Read receipt skipped", describeErrorForLog(error));
 		return html;
 	}
 }

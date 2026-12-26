@@ -5,6 +5,7 @@ import { emailChanges, emailGet, emailImport, emailQuery, emailQueryChanges, ema
 import { emailSubmissionChanges, emailSubmissionGet, emailSubmissionQuery, emailSubmissionSet, identityChanges, identityGet, identitySet } from "./identities";
 import { getEmailState } from "./state";
 import type { JmapContext, JmapInvocation, JmapMethodHandler, JmapRequest, JmapResponse } from "./types";
+import { describeErrorForLog } from "@/lib/email/safe-error";
 
 const METHODS: Record<string, JmapMethodHandler> = {
 	"Core/echo": async (_ctx, args) => args,
@@ -146,7 +147,7 @@ export async function processRequest(ctx: JmapContext, request: JmapRequest): Pr
 			if (error instanceof JmapError) {
 				responses.push(["error", error.toMethodError(), callId]);
 			} else {
-				console.error(`JMAP ${name} failed`, error);
+				console.error(`JMAP ${name} failed`, describeErrorForLog(error));
 			// error.message can embed SQL text with bound parameters; the client
 			// only needs the logged detail, not the query.
 			responses.push(["error", { type: "serverFail", description: "The method failed on the server" }, callId]);

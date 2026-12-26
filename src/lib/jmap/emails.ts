@@ -19,6 +19,7 @@ import { listAccessibleMailboxIdSet, listJmapMailboxes } from "./access";
 import { deleteUpload, readUpload, storeRawDraftMime } from "./blobs";
 import type { Comparator, EmailAddressObject, Filter, JmapContext, JmapMethodHandler, JmapSetError, MailboxRef } from "./types";
 import type { AttachmentContent } from "@/lib/email/attachment-types";
+import { describeErrorForLog, publicErrorMessage } from "@/lib/email/safe-error";
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -260,7 +261,7 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 			await storeMessageAttachments(ctx.env, id, uploads);
 		} catch (error) {
 			await ctx.db.delete(messages).where(eq(messages.id, id));
-			return { error: { type: "tooLarge", description: error instanceof Error ? error.message : "Attachments rejected" } };
+			return { error: { type: "tooLarge", description: publicErrorMessage(error, "Attachments rejected") } };
 		}
 	}
 	return { id };
@@ -411,9 +412,9 @@ async function importEmail(ctx: JmapContext, value: Record<string, unknown>, wri
 		try {
 			await deleteMessageWithObjects(ctx.env, ctx.db, id, rawR2Key);
 		} catch (cleanupError) {
-			console.error(`Failed to clean up rejected Email/import draft ${id}`, cleanupError);
+			console.error(`Failed to clean up rejected Email/import draft ${id}`, describeErrorForLog(cleanupError));
 		}
-		return { error: { type: "tooLarge", description: error instanceof Error ? error.message : "Attachments rejected" } };
+		return { error: { type: "tooLarge", description: publicErrorMessage(error, "Attachments rejected") } };
 	}
 	// The bytes belong to the message now, so release the upload.
 	try {
@@ -421,7 +422,7 @@ async function importEmail(ctx: JmapContext, value: Record<string, unknown>, wri
 	} catch (error) {
 		// The import is already complete. Failing it here would make a client retry
 		// and create a duplicate draft merely because temporary cleanup failed.
-		console.warn(`Failed to delete claimed JMAP upload ${blob.id}`, error);
+		console.warn(`Failed to delete claimed JMAP upload ${blob.id}`, describeErrorForLog(error));
 	}
 	return { id };
 }

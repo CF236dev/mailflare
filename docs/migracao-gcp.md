@@ -4,7 +4,7 @@ Estado em 24/12/2026. Só texto. Nada foi criado em produção. Projeto único: 
 
 ## O que o código já tem
 - Modo Node (`MAILFLARE_RUNTIME=node`): `Dockerfile`, servidor único (web, JMAP, fila, tempo real, agendador) e listener SMTP próprio (`server/index.ts`, `docs/self-hosting.md`). O Worker não precisa ser reescrito.
-- Banco PostgreSQL por `DATABASE_URL`. As migrações rodam na partida (`docs/databases.md`).
+- Banco PostgreSQL por `DATABASE_URL`. As migrações rodam na partida (`docs/databases.md`). Com o schema em dia, a partida só lê: ver "Schema próprio e papéis".
 - Blobs por `S3_*` ou `B2_*` (`src/lib/storage/b2-config.ts`). Para o GCS, o endpoint de interoperabilidade com chave HMAC. Não medi se o `B2Bucket` aceita `storage.googleapis.com`. É o primeiro teste.
 
 ## Desenho
@@ -64,3 +64,32 @@ As duas rotinas nascem desligadas. Sem a variável, ou com valor que não seja u
 | `WEBHOOK_DELIVERY_RETENTION_DAYS` | Apaga tentativas de webhook terminadas. | 90 |
 
 Ligar é exclusão de dado. Só com ordem escrita do Valdiram e cópia do banco antes.
+
+## Schema próprio e papéis
+
+Medido em 26/12/2026 no PostgreSQL 16 local, com o schema `ntask_mailflare`, um papel dono e um papel `app` só com SELECT, INSERT e UPDATE.
+
+- O schema vai na conexão: `DATABASE_URL=postgres://.../banco?options=-c%20search_path%3Dntask_mailflare`. Nada foi criado em `public`. Os gatilhos também dependem desse `search_path`: SQL manual precisa de `SET search_path` antes.
+- O dono aplica as migrações de `drizzle/migrations-pg`. Depois disso o serviço sobe com o papel `app`, sem DDL. Versão nova com migração pendente não sobe com o papel `app`: o dono aplica antes.
+- `npm run db:role-check -- <url do dono> <url do app>` confere subida, recebimento, leitura e envio pelo JMAP com os dois papéis. Só em banco descartável.
+- Sem DELETE, receber, ler, marcar e enviar funcionam. O rascunho enviado vai para a Lixeira em vez de sumir. As limpezas falham e gravam erro no log a cada minuto: desfazer ação, conversas do agente e importações. As limpezas diárias de sessão, desafio de login e registro de mudanças do JMAP também precisam de DELETE.
+
+## Contagens para os alertas
+
+A cada 5 minutos o modo Node grava uma linha com `event` igual a `delivery.signals`. Só números.
+
+| Campo | Alerta da spec |
+|---|---|
+| `sendFailed15m` | Falha de envio: maior que 5 |
+| `sendFailed60m` dividido por `sendFinished60m` | Falha de envio: maior que 20% |
+| `sendOldestWaitSeconds` | Envio parado: maior que 600 |
+| `inboundUnprocessed` | Recebimento parado: maior que 0. Nulo quando o banco ou o bucket não respondeu |
+
+A ausência da linha por 15 minutos também é alerta: o agendador parou.
+
+## Conferência da restauração
+
+1. No banco original, na hora do backup: `npm run -s restore:check -- snapshot "$DATABASE_URL" > antes.json`. Conta as linhas de cada tabela e sorteia dez mensagens.
+2. Na instância temporária: `npm run -s restore:check -- compare "$URL_RESTAURADA" antes.json`. Sai com código 1 se algo não bate.
+
+Só lê. Mostra contagens e ids, sem conteúdo. Com as variáveis `S3_*` ou `B2_*`, confere também se o MIME e os anexos existem no bucket. Defina `MAILFLARE_DB_DIALECT=postgres`. A contagem só bate se nada for gravado entre o backup e a foto: use a recuperação por ponto no tempo na hora exata da foto.

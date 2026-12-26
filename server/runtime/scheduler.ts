@@ -13,6 +13,7 @@ import { recoverUnprocessedInbound } from "@/lib/email/inbound-recovery";
 import { runDeliveryRetention } from "@/lib/email/delivery-retention";
 import { recoverOverdueSends } from "@/lib/email/outbound-recovery";
 import { recoverOverdueWebhooks } from "@/lib/email/webhook-recovery";
+import { collectDeliverySignals } from "@/lib/monitoring/delivery-signals";
 import { describeErrorForLog } from "@/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "@/lib/messages/actions/claims";
 
@@ -22,7 +23,14 @@ export function startScheduler(env: CloudflareEnv) {
 	// The queue is in memory: mail accepted before a restart or during a database outage is
 	// still in the bucket. Pick it up now and every five minutes.
 	const recoverInbound = () => {
-		recoverUnprocessedInbound(env).catch((error) => console.error("Inbound recovery failed", describeErrorForLog(error)));
+		recoverUnprocessedInbound(env)
+			.catch((error) => {
+				console.error("Inbound recovery failed", describeErrorForLog(error));
+				return null;
+			})
+			.then((inbound) => collectDeliverySignals(env, inbound))
+			.then((signals) => console.info(JSON.stringify(signals)))
+			.catch((error) => console.error("Delivery signals failed", describeErrorForLog(error)));
 	};
 	const recoverSends = () => {
 		recoverOverdueSends(env).catch((error) => console.error("Overdue send recovery failed", describeErrorForLog(error)));

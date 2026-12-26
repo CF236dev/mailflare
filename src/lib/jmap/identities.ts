@@ -108,6 +108,8 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 				// Sending is irreversible, so cleanup failure must not invite a retry
 				// that could deliver the same message twice.
 				console.error(`Failed to clean up submitted draft ${draft.id}`, describeErrorForLog(error));
+				// A database role without DELETE keeps the row; out of Drafts it cannot be submitted again.
+				await ctx.db.update(messages).set({ status: "trash" }).where(eq(messages.id, draft.id)).catch((cause) => console.error(`Failed to file submitted draft ${draft.id}`, describeErrorForLog(cause)));
 			}
 			destroyedEmails.push(draft.id);
 			ctx.createdIds[creationId] = result.messageId;

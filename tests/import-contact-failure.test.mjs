@@ -81,7 +81,7 @@ test("a failed contact update keeps the imported message", async (t) => {
 	assert.deepEqual(result, { imported: 1, skipped: 0, errors: [] });
 	assert.equal(database.db.prepare("SELECT count(*) AS n FROM messages").get().n, 1);
 	assert.equal(stored.length, 1);
-	assert.match(errors.join("\n"), /Import contact update failed msg_\w+ D1_ERROR: Network connection lost/);
+	assert.match(errors.join("\n"), /Import contact update failed msg_[\w-]+ D1_ERROR: Network connection lost/);
 	assert.ok(!errors.join("\n").includes("takeout-1"), "an exported file is often named after its subject");
 });
 

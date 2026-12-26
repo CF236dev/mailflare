@@ -62,6 +62,10 @@ export async function applyPendingMigrations(db: D1Database): Promise<MigrationR
 		throw new Error("The database contains migrations that are not part of this Mailflare release.");
 	}
 
+	// Up to date: stop before the CREATE, which PostgreSQL refuses to a role without DDL even when the
+	// table exists. That lets another role apply the schema and the app run with data access only.
+	if (initial.ready) return { ...initial, applied: [] };
+
 	await db.prepare(create).run();
 	const applied: string[] = [];
 

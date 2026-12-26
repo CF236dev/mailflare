@@ -123,3 +123,23 @@ test("anexo que não pôde ser lido deixa o envio na fila, e a rodada seguinte e
 	assert.deepEqual(f.subjects, ["com-anexo"]);
 	assert.equal(f.status("com-anexo"), "sent");
 });
+
+test("anexos que não carregam não seguram os outros envios e viram falha depois de um dia", async (t) => {
+	const f = await fixture(t);
+	const attach = f.sql.prepare("INSERT INTO message_attachments (id, message_id, filename, content_type, size, r2_key, created_at) VALUES (?, ?, 'ato.pdf', 'application/pdf', 3, ?, 1)");
+	for (let index = 0; index < 50; index += 1) {
+		f.job(`preso-${index}`, -20 * MINUTE);
+		attach.run(`anexo-${index}`, `msg-preso-${index}`, `anexos/${index}`);
+	}
+	f.job("vencido-ha-um-dia", -25 * 60 * MINUTE);
+	attach.run("anexo-antigo", "msg-vencido-ha-um-dia", "anexos/antigo");
+	f.job("normal", -10 * MINUTE);
+	f.env.BUCKET = { get: async () => { throw new Error("bucket fora"); } };
+	await recoverOverdueSends(f.env, f.now);
+	assert.deepEqual(f.subjects, []);
+	await recoverOverdueSends(f.env, f.now);
+	assert.deepEqual(f.subjects, ["normal"]);
+	assert.equal(f.status("preso-0"), "queued");
+	assert.equal(f.status("vencido-ha-um-dia"), "failed");
+	assert.equal(f.sql.prepare("SELECT status FROM messages WHERE id = 'msg-vencido-ha-um-dia'").get().status, "failed");
+});

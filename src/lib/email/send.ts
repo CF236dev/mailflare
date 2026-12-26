@@ -1,5 +1,5 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { getDb } from "@/db";
+import { getDb, type AppDatabase } from "@/db";
 import { conversationNotes, messages, outboundJobs } from "@/db/schema";
 import { newId } from "@/lib/ids";
 import { buildSnippet } from "@/lib/email/parse";
@@ -53,6 +53,7 @@ export type SendEmailInput = {
 /** How long a send started from the composer waits before it is delivered. */
 const MAX_RECIPIENTS = 50;
 const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
+const ATTACHMENT_GIVE_UP_MS = 24 * 60 * 60 * 1000;
 
 /** Per-call values that must never reach the stored job payload or the queue. */
 export type SendEmailOptions = {
@@ -435,6 +436,24 @@ export async function sendScheduledMessageNow(env: CloudflareEnv, messageId: str
 	return true;
 }
 
+/**
+ * Moves the job behind the ones not tried yet, so unreadable attachments cannot fill every recovery
+ * round. Once it is a day late it is marked failed, where the sender can see it, instead of tried forever.
+ */
+async function recordAttachmentFailure(env: CloudflareEnv, db: AppDatabase, payload: OutboundQueueMessage, scheduledAt: Date, cause: unknown): Promise<void> {
+	const now = new Date();
+	const stillQueued = and(eq(outboundJobs.id, payload.jobId), eq(outboundJobs.status, "queued"));
+	if (now.getTime() - scheduledAt.getTime() < ATTACHMENT_GIVE_UP_MS) {
+		await db.update(outboundJobs).set({ updatedAt: now }).where(stillQueued);
+		return;
+	}
+	const error = publicErrorMessage(cause);
+	const [failed] = await db.update(outboundJobs).set({ status: "failed", error, updatedAt: now }).where(stillQueued).returning({ userId: outboundJobs.userId });
+	if (!failed) return;
+	await db.update(messages).set({ status: "failed" }).where(eq(messages.id, payload.messageId));
+	await dispatchWebhooks(env, failed.userId, "message.failed", { messageId: payload.messageId, error });
+}
+
 export async function processOutboundQueue(
 	env: CloudflareEnv,
 	payload: OutboundQueueMessage,
@@ -456,7 +475,12 @@ export async function processOutboundQueue(
 	}
 	// Read before the claim: a failed read leaves the job queued for another try, while a claimed
 	// job is never repeated.
-	delivery.attachments = await loadMessageAttachmentContents(env, payload.messageId);
+	try {
+		delivery.attachments = await loadMessageAttachmentContents(env, payload.messageId);
+	} catch (error) {
+		await recordAttachmentFailure(env, db, payload, scheduledAt, error);
+		throw error;
+	}
 	// Claim the job before delivering. Cancelling deletes only a job that is still
 	// "queued", so exactly one of cancel and delivery wins.
 	const claimed = await claimJob(db, payload.jobId, job.scheduledAt);

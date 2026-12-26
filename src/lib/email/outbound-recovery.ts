@@ -20,7 +20,8 @@ export async function recoverOverdueSends(env: CloudflareEnv, now = new Date()):
 		.select({ id: outboundJobs.id, messageId: outboundJobs.messageId, scheduledAt: outboundJobs.scheduledAt })
 		.from(outboundJobs)
 		.where(and(eq(outboundJobs.status, "queued"), lte(outboundJobs.scheduledAt, new Date(now.getTime() - GRACE_MS))))
-		.orderBy(asc(outboundJobs.scheduledAt))
+		// A job whose attachment could not be read has a fresh updatedAt and waits behind the others.
+		.orderBy(asc(outboundJobs.updatedAt), asc(outboundJobs.scheduledAt))
 		.limit(BATCH);
 	const result = { processed: 0, failed: 0 };
 	for (const job of due) {

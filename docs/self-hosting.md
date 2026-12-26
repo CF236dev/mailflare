@@ -22,6 +22,8 @@ command (it needs `DATABASE_URL`; the key is never printed):
 MAILBOX_JMAP_KEY=ep_... node dist/mailbox-create.mjs desk@example.com "Desk" --sending=resend --receiving=none
 ```
 
+To replace a key, run it with the new one and `--revoke-others`.
+
 Pages of the app mentioned below are not served, on Node or on Workers. All data lives in the `mailflare-data` volume (`/data` in the
 container): the SQLite database, raw messages, attachments and backups.
 

@@ -49,15 +49,16 @@ async function fixture(t) {
 	await applyMigrations(database, join(root, "drizzle/migrations"));
 	const create = (address, key, extra = {}) => provisionJmapMailbox(createDb(database), { address, key, sendingProvider: "resend", receivingProvider: "none", ...extra });
 	const count = (table) => database.db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n;
+	const env = { DB: database };
+	const status = async (key) => (await handleJmapRequest(new Request("http://x/jmap/session", { headers: { Authorization: `Bearer ${key}` } }), env)).status;
 	const names = async (key) => {
-		const env = { DB: database };
 		const call = (path, init = {}) => handleJmapRequest(new Request(`http://0.0.0.0:3000${path}`, { ...init, headers: { Authorization: `Bearer ${key}` } }), env);
 		const session = await (await call("/jmap/session")).json();
 		const accountId = Object.keys(session.accounts)[0];
 		const response = await call("/jmap/api", { method: "POST", body: JSON.stringify({ using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:submission"], methodCalls: [["Identity/get", { accountId, ids: null }, "0"]] }) });
 		return (await response.json()).methodResponses[0][1].list.map((identity) => identity.email);
 	};
-	return { sql: database.db, create, count, names };
+	return { sql: database.db, create, count, names, status };
 }
 
 test("o mailflare atende só saúde, JMAP e entregas assinadas", () => {
@@ -122,4 +123,17 @@ test("recusa antes de gravar: chave fraca, chave de outra caixa, endereço invá
 	await assert.rejects(f.create("b@cartorio-b.test", KEY_B), /another way/);
 	await assert.rejects(f.create("b@cartorio-a.test", KEY_B, { sendingProvider: "none" }), /other providers/);
 	assert.deepEqual(["users", "domains", "mailboxes", "api_keys"].map(f.count), before);
+});
+
+test("trocar a chave desliga só as outras chaves daquela caixa, sem apagar linha", async (t) => {
+	const f = await fixture(t);
+	const [other, fresh] = [`ep_${"c".repeat(40)}`, `ep_${"d".repeat(40)}`];
+	await f.create("atos@cartorio-a.test", KEY_A);
+	await f.create("atos@cartorio-a.test", KEY_B);
+	await f.create("protesto@cartorio-a.test", other);
+	assert.equal((await f.create("atos@cartorio-a.test", fresh, { revokeOthers: true })).revokedKeys, 2);
+	assert.deepEqual(await Promise.all([KEY_A, KEY_B, fresh, other].map(f.status)), [401, 401, 200, 200]);
+	assert.equal(await f.status("!revoked"), 401);
+	assert.equal(f.count("api_keys"), 4);
+	assert.equal((await f.create("atos@cartorio-a.test", fresh, { revokeOthers: true })).revokedKeys, 0);
 });

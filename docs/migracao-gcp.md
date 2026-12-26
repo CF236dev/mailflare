@@ -101,7 +101,7 @@ O mailflare responde só a `/api/health`, `/jmap/*`, `/.well-known/jmap` e às e
 
 `TURNSTILE_SECRET_KEY` deixa de ser necessária. As limpezas do que só as telas criavam (sessão, desafio de login, importação, desfazer e assistente) saíram do agendador do Node. O papel do aplicativo não precisa de `DELETE` para o beta. Sem ele, `jmap_changes` cresce uma linha por mudança de mensagem, e a limpeza diária dela registra um erro por dia no log.
 
-A caixa nasce por comando, com o mesmo papel do aplicativo: `node dist/mailbox-create.mjs <endereço> [nome] [--sending=resend|none] [--receiving=resend|none]`. A chave JMAP entra pela variável `MAILBOX_JMAP_KEY` (começa com `ep_` e tem mais 32 caracteres ou mais). O banco guarda só o hash e o comando não imprime a chave. Cada caixa tem conta própria, sem senha, então a chave lê só aquela caixa. Repetir o comando não muda nada.
+A caixa nasce por comando, com o mesmo papel do aplicativo: `node dist/mailbox-create.mjs <endereço> [nome] [--sending=resend|none] [--receiving=resend|none]`. A chave JMAP entra pela variável `MAILBOX_JMAP_KEY` (começa com `ep_` e tem mais 32 caracteres ou mais). O banco guarda só o hash e o comando não imprime a chave. Cada caixa tem conta própria, sem senha, então a chave lê só aquela caixa. Repetir o comando não muda nada. Para trocar a chave de uma caixa, rode com a chave nova e `--revoke-others`: as outras chaves daquela caixa passam a receber 401.
 
 `APP_URL` com o endereço público é obrigatória no servidor: sem ela a sessão JMAP devolve o endereço interno.
 

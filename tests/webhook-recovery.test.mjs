@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -125,4 +125,21 @@ test("temporizador atrasado junto com a retomada chama o destino uma vez", async
 	const timer = { kind: "webhook.retry", deliveryId: "atrasada" };
 	await Promise.all([processWebhookRetry(f.env, timer), recoverOverdueWebhooks(f.env, f.now), processWebhookRetry(f.env, timer)]);
 	assert.deepEqual(f.calls, ["atrasada"]);
+});
+
+test("tentativa cortada depois da reserva volta na retomada, e o Workers também roda a retomada", async (t) => {
+	const f = await fixture(t);
+	f.delivery("cortada", "retrying", { retry: 0 });
+	const realQuery = f.env.DB.prepare.bind(f.env.DB);
+	let calls = 0;
+	f.env.DB.prepare = (query) => { calls += 1; if (calls > 1) throw new Error("banco fora"); return realQuery(query); };
+	const timer = { kind: "webhook.retry", deliveryId: "cortada" };
+	await assert.rejects(processWebhookRetry(f.env, timer));
+	f.env.DB.prepare = realQuery;
+	await processWebhookRetry(f.env, timer);
+	assert.deepEqual(f.calls, []);
+	await recoverOverdueWebhooks(f.env, new Date(f.now.getTime() + 7 * MINUTE));
+	assert.deepEqual(f.calls, ["cortada"]);
+	const worker = readFileSync(join(root, "worker.ts"), "utf8");
+	assert.match(worker.slice(worker.indexOf("async scheduled(")), /recoverOverdueWebhooks\(env/);
 });

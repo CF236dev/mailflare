@@ -22,6 +22,7 @@ import { isServedPath } from "./server/runtime/served-paths";
 import { describeErrorForLog } from "./src/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "./src/lib/messages/actions/claims";
 import { processImportJob, sweepImportJobs } from "./src/lib/import/jobs";
+import { recoverOverdueWebhooks } from "./src/lib/email/webhook-recovery";
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
 import { resolveIncomingMail, forwardMessage } from "./src/lib/email/incoming";
 import { inboundAttachmentLimitReasonFromRaw } from "./src/lib/email/inbound-attachments";
@@ -147,6 +148,8 @@ export default {
 		ctx.waitUntil(runTrashRetention(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(runFollowUpReminders(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(runCalendarReminders(env, new Date(controller.scheduledTime)));
+		// A retry cut after its claim is ignored by the queue redelivery; this picks it up.
+		ctx.waitUntil(recoverOverdueWebhooks(env, new Date(controller.scheduledTime)).catch((error) => console.error("Overdue webhook recovery failed", describeErrorForLog(error))));
 		ctx.waitUntil(sweepImportJobs(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(pruneExpiredMessageActionUndoClaims(env, new Date(controller.scheduledTime)));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runAccountRetention(env, new Date(controller.scheduledTime)));

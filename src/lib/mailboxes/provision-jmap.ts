@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { AppDatabase } from "@/db";
 import { apiKeys, domains, mailboxAliases, mailboxes, users } from "@/db/schema";
 import { apiKeyLookupPrefix, hashApiKey, scopesToJson } from "@/lib/api-keys";
@@ -14,9 +14,13 @@ export type ProvisionJmapInput = {
 	key: string;
 	sendingProvider: "none" | "resend";
 	receivingProvider: "none" | "resend";
+	/** Stop every other key of this mailbox: the way to replace a lost or leaked one. */
+	revokeOthers?: boolean;
 };
 
 const KEY_PATTERN = /^ep_[A-Za-z0-9_-]{32,}$/;
+/** Neither a SHA-256 nor a bcrypt hash, so no secret matches it. */
+const REVOKED_KEY_HASH = "!revoked";
 const LOCAL_PART_PATTERN = /^[a-z0-9._%+-]{1,64}$/;
 
 /**
@@ -74,5 +78,10 @@ export async function provisionJmapMailbox(db: AppDatabase, input: ProvisionJmap
 	if (!knownKey) {
 		await db.insert(apiKeys).values({ id: newId("key"), userId, name: "MailCart", prefix: apiKeyLookupPrefix(input.key), keyHash: keySha256, keySha256, scopes: scopesToJson(["jmap"]) });
 	}
-	return { mailboxId, address, createdDomain: !domain, createdMailbox: !mailbox, createdKey: !knownKey };
+	// An update, because the application role has no DELETE.
+	const revoked = input.revokeOthers
+		? await db.update(apiKeys).set({ keySha256: null, keyHash: REVOKED_KEY_HASH })
+			.where(and(eq(apiKeys.userId, userId), ne(apiKeys.keyHash, keySha256), ne(apiKeys.keyHash, REVOKED_KEY_HASH))).returning({ id: apiKeys.id })
+		: [];
+	return { mailboxId, address, revokedKeys: revoked.length, createdDomain: !domain, createdMailbox: !mailbox, createdKey: !knownKey };
 }

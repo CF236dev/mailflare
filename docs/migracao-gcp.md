@@ -20,6 +20,9 @@ Estado em 24/12/2026. Só texto. Nada foi criado em produção. Projeto único: 
 ## Isolamento por Cartório
 O mailflare não conhece Cartório. O isolamento é por usuário, caixa e domínio (`src/lib/mailboxes/access.ts`). Um domínio e um usuário de serviço por Cartório. A chave JMAP fica só no MailCart, ligada ao `organization_id` do token do IdP. O `/api/seed` fica desligado em produção. Nenhuma caixa nasce sem ação do Cartório. Teste de isolamento entre dois domínios, com mutação do código, antes de ligar qualquer Cartório.
 
+## Limite de taxa do JMAP
+No modo Node o JMAP tem dois limites por minuto, ligados por padrão: 300 pedidos por chave de API (`JMAP_RATE_LIMIT_PER_MINUTE`) e 1200 por endereço do cliente (`JMAP_CLIENT_RATE_LIMIT_PER_MINUTE`), este contado antes de a chave ser conferida. Zero desliga. Valor inválido mantém o padrão. Quem estoura recebe 429 com `Retry-After: 60`. O MailCart chega de um endereço só, então o limite por endereço soma todas as caixas dele. O contador vive na memória do processo: com mais de uma instância do Cloud Run, cada uma conta a sua.
+
 ## O que depende da conta 1
 - Terraform: Cloud Run, VM do SMTP, IP fixo, firewall 25/tcp, bucket, conta de serviço.
 - Banco: schema, papel `mailflare_app` e GRANT pelo rito, com backup.

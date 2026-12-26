@@ -4,6 +4,7 @@ import { LIMITS, RESEND_KEY_HEADER } from "./constants";
 import { corsHeaders, JmapError, problemResponse } from "./errors";
 import { readBlob, storeUpload } from "./blobs";
 import { processRequest, sessionState, validateRequest } from "./processor";
+import { allowJmapClient, allowJmapRequest, JMAP_RETRY_AFTER_SECONDS } from "./rate-limit";
 import { buildSession } from "./session";
 import { getEmailState, getMailboxState } from "./state";
 import type { JmapContext } from "./types";
@@ -27,6 +28,8 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	}
 	if (!path.startsWith("/jmap/")) return null;
 
+	// Counted before the key is looked up, so guessing keys is bounded too.
+	if (!(await allowJmapClient(env, request))) return tooManyRequests();
 	const auth = await authenticateApiRequest(env, request);
 	if (!auth) {
 		return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -37,6 +40,7 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	if (!hasScope(auth.scopes, "jmap")) {
 		return new Response(JSON.stringify({ error: "This API key does not have the jmap scope" }), { status: 403, headers: JSON_HEADERS });
 	}
+	if (!(await allowJmapRequest(env, auth.keyId))) return tooManyRequests();
 	const ctx: JmapContext = { env, db: getDb(env), auth, accountId: auth.userId, origin: env.APP_URL?.trim() || url.origin, createdIds: {} };
 	const resendKey = request.headers.get(RESEND_KEY_HEADER)?.trim();
 	if (resendKey) ctx.resendKey = resendKey;
@@ -143,4 +147,10 @@ function eventSource(ctx: JmapContext, url: URL): Response {
 		},
 	});
 	return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", ...corsHeaders() } });
+}
+
+function tooManyRequests(): Response {
+	const response = problemResponse("limit", 429, "Too many requests", { limit: "rateLimit" });
+	response.headers.set("Retry-After", String(JMAP_RETRY_AFTER_SECONDS));
+	return response;
 }

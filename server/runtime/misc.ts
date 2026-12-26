@@ -46,3 +46,23 @@ export function openAssets(publicDir: string): Fetcher {
 		},
 	} as unknown as Fetcher;
 }
+
+/**
+ * `/jmap/*` budgets for the self-hosted server, per minute: one per API key
+ * and a wider one per client address. On by default with a cautious ceiling;
+ * `JMAP_RATE_LIMIT_PER_MINUTE` and `JMAP_CLIENT_RATE_LIMIT_PER_MINUTE` change
+ * it and `0` turns that limiter off. A value that is not a whole number of
+ * zero or more keeps the default instead of disabling the limit.
+ */
+export function jmapRateLimiters(source: Record<string, string | undefined> = process.env): { JMAP_RATE_LIMIT?: RateLimit; JMAP_CLIENT_RATE_LIMIT?: RateLimit } {
+	const perMinute = (name: string, fallback: number) => {
+		const raw = source[name]?.trim();
+		return raw && /^\d+$/.test(raw) ? Number(raw) : fallback;
+	};
+	const perKey = perMinute("JMAP_RATE_LIMIT_PER_MINUTE", 300);
+	const perClient = perMinute("JMAP_CLIENT_RATE_LIMIT_PER_MINUTE", 1200);
+	return {
+		JMAP_RATE_LIMIT: perKey > 0 ? openRateLimiter(perKey, 60) : undefined,
+		JMAP_CLIENT_RATE_LIMIT: perClient > 0 ? openRateLimiter(perClient, 60) : undefined,
+	};
+}

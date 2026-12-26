@@ -31,6 +31,10 @@ interface CloudflareEnv {
 		import("./src/lib/realtime/hub").RealtimeHub
 	>;
 	LOGIN_RATE_LIMIT?: RateLimit;
+	/** Per API key budget for `/jmap/*` (src/lib/jmap/rate-limit.ts). Absent means no limit. */
+	JMAP_RATE_LIMIT?: RateLimit;
+	/** Per client budget for `/jmap/*`, counted before the key is checked. Absent means no limit. */
+	JMAP_CLIENT_RATE_LIMIT?: RateLimit;
 	/** Mobile device sign-in (`/api/auth/device`), stricter than the web login. */
 	DEVICE_LOGIN_RATE_LIMIT?: RateLimit;
 	/** APNs auth key for the mobile push relay (src/lib/push/native.ts). */

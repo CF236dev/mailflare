@@ -5,7 +5,7 @@
  */
 import { and, eq, sql } from "drizzle-orm";
 import { createDb } from "@/db";
-import { users, domains, mailboxes, messages, folders, jmapChanges, appSettings, webhooks, spamTokenStats, spamReputation } from "@/db/schema";
+import { users, domains, mailboxes, messages, folders, jmapChanges, appSettings, webhooks, spamTokenStats, spamReputation, outboundJobs, webhookDeliveries } from "@/db/schema";
 import { getDatabaseConfig } from "@/db/with-database";
 import { openExternalDatabase } from "@/db/external";
 import { applyPendingMigrations, getMigrationStatus } from "@/lib/migrations/service";
@@ -14,6 +14,11 @@ import { createBookedCalendarEvents } from "@/lib/booking/create";
 import { exportDatabaseRecords, restoreDatabaseRecords } from "@/lib/backups/export";
 import { getSearchIndexStatus } from "@/lib/search/index-admin";
 import { recordReputationObservation } from "@/lib/spam/repository";
+import { runDeliveryRetention } from "@/lib/email/delivery-retention";
+import { recoverUnprocessedInbound } from "@/lib/email/inbound-recovery";
+import { recoverOverdueSends } from "@/lib/email/outbound-recovery";
+import { recoverOverdueWebhooks } from "@/lib/email/webhook-recovery";
+import { isHealthy } from "@/lib/health";
 import { isUniqueConstraintError } from "@/lib/database-errors";
 
 const [url, driver] = process.argv.slice(2);
@@ -128,6 +133,70 @@ check("backup restores", afterRestore?.subject === "Quarterly Report" && afterRe
 
 const [settings] = await db.select().from(appSettings).where(eq(appSettings.id, "default"));
 check("seed rows present", settings?.appName === "Mailflare");
+
+// Upkeep after a restart: overdue sends and webhooks, unprocessed inbound mail, retention and the health probe.
+// The network is stubbed, so nothing leaves the machine.
+const realFetch = globalThis.fetch;
+const sent: string[] = [];
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+	const target = String(input instanceof Request ? input.url : input);
+	sent.push(target);
+	if (target.endsWith("/emails")) return Response.json({ id: `resend_${stamp}` });
+	if (target.startsWith("https://hook.example.com/")) return new Response("");
+	return Response.json({ Status: 0, Answer: [{ type: 1, data: "93.184.216.34" }] });
+}) as typeof fetch;
+try {
+	const ago = (ms: number) => new Date(Date.now() - ms);
+	const HOUR = 3_600_000;
+	const rawKey = `inbound/${stamp}.eml`;
+	const raw = new TextEncoder().encode(`From: x@y.z\r\nTo: me@${stamp}.example.com\r\nSubject: Recovered\r\nMessage-ID: <${stamp}@y.z>\r\n\r\nbody\r\n`);
+	const upkeepEnv = {
+		DB: d1,
+		RESEND_API_KEY: "re_smoke_only",
+		OUTBOUND_QUEUE: { send: async () => {} },
+		BUCKET: {
+			head: async (key: string) => (key === rawKey ? { key, size: raw.byteLength, customMetadata: { from: "x@y.z", to: `me@${stamp}.example.com` } } : null),
+			get: async (key: string) => (key === rawKey ? { key, size: raw.byteLength, body: new Response(raw).body, arrayBuffer: async () => raw.slice().buffer, text: async () => new TextDecoder().decode(raw) } : null),
+			list: async () => ({ objects: [{ key: rawKey, uploaded: ago(HOUR) }], truncated: false }),
+			put: async () => null,
+			delete: async () => {},
+		},
+	} as unknown as CloudflareEnv;
+	await db.update(domains).set({ status: "active", sendingProvider: "resend" }).where(eq(domains.id, `dom_${stamp}`));
+
+	await recoverUnprocessedInbound(upkeepEnv);
+	await recoverUnprocessedInbound(upkeepEnv);
+	const recovered = await db.select({ subject: messages.subject }).from(messages).where(eq(messages.rawR2Key, rawKey));
+	check("inbound recovery stores the message once", recovered.length === 1 && recovered[0].subject === "Recovered");
+
+	const from = `me@${stamp}.example.com`;
+	await db.insert(messages).values({ id: `out_${stamp}`, userId, mailboxId: `mbx_${stamp}`, direction: "outbound", fromAddr: from, toAddr: "x@y.z", subject: "Late", textBody: "kept", status: "queued" } as never);
+	await db.insert(outboundJobs).values({ id: `job_${stamp}`, userId, messageId: `out_${stamp}`, status: "queued", scheduledAt: ago(HOUR), payload: JSON.stringify({ userId, mailboxId: `mbx_${stamp}`, from, to: "x@y.z", subject: "Late", text: "kept" }) } as never);
+	await Promise.all([recoverOverdueSends(upkeepEnv), recoverOverdueSends(upkeepEnv)]);
+	const [job] = await db.select().from(outboundJobs).where(eq(outboundJobs.id, `job_${stamp}`));
+	check("overdue send goes out once", job.status === "sent" && sent.filter((target) => target.endsWith("/emails")).length === 1);
+
+	await db.update(webhooks).set({ url: "https://hook.example.com/in" }).where(eq(webhooks.id, `wh_${stamp}`));
+	const delivery = { webhookId: `wh_${stamp}`, eventType: "message.outbound", payload: "{}", attempts: 1 };
+	await db.insert(webhookDeliveries).values({ ...delivery, id: `whd_${stamp}`, status: "retrying", nextRetryAt: ago(HOUR), createdAt: ago(2 * HOUR) } as never);
+	await Promise.all([recoverOverdueWebhooks(upkeepEnv), recoverOverdueWebhooks(upkeepEnv)]);
+	const [hooked] = await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.id, `whd_${stamp}`));
+	check("overdue webhook goes out once", hooked.status === "delivered" && sent.filter((target) => target.startsWith("https://hook.example.com/")).length === 1);
+
+	const later = new Date(Date.now() + 100 * 24 * HOUR);
+	const off = await runDeliveryRetention(upkeepEnv, later);
+	check("retention is off without its variables", off.payloads === 0 && off.deliveries === 0);
+	// Only this run's rows are old enough on a scratch database; never point the smoke at real data.
+	await runDeliveryRetention({ ...upkeepEnv, OUTBOUND_PAYLOAD_RETENTION_DAYS: "30", WEBHOOK_DELIVERY_RETENTION_DAYS: "90" }, later);
+	const [emptied] = await db.select({ payload: outboundJobs.payload }).from(outboundJobs).where(eq(outboundJobs.id, `job_${stamp}`));
+	const [kept] = await db.select({ textBody: messages.textBody }).from(messages).where(eq(messages.id, `out_${stamp}`));
+	const left = await db.select({ id: webhookDeliveries.id }).from(webhookDeliveries).where(eq(webhookDeliveries.id, `whd_${stamp}`));
+	check("retention empties the job copy and keeps the message", emptied.payload === "{}" && kept.textBody === "kept" && left.length === 0);
+
+	check("health probe", await isHealthy(upkeepEnv));
+} finally {
+	globalThis.fetch = realFetch;
+}
 
 await db.delete(users).where(eq(users.id, userId));
 const remaining = await db.all<{ n: number }>(sql`SELECT count(*) AS n FROM messages WHERE user_id = ${userId}`);

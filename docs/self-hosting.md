@@ -13,7 +13,7 @@ cp .env.docker.example .env.docker      # edit: how to receive and send mail
 docker compose up -d --build
 ```
 
-The production server answers only `/api/health`, `/jmap/*`, `/.well-known/jmap`
+Mailflare is the layer under MailCart and has no screen of its own. It answers only `/api/health`, `/jmap/*`, `/.well-known/jmap`
 and the signed `/api/inbound` routes. The screens return 404, because their
 login does not go through the IdP. Create each mailbox and its JMAP key with a
 command (it needs `DATABASE_URL`; the key is never printed):
@@ -22,8 +22,7 @@ command (it needs `DATABASE_URL`; the key is never printed):
 MAILBOX_JMAP_KEY=ep_... node dist/mailbox-create.mjs desk@example.com "Desk" --sending=resend --receiving=none
 ```
 
-Sections below that mention pages of the app apply to the Workers deployment
-and to `npm run dev:node`. All data lives in the `mailflare-data` volume (`/data` in the
+Pages of the app mentioned below are not served, on Node or on Workers. All data lives in the `mailflare-data` volume (`/data` in the
 container): the SQLite database, raw messages, attachments and backups.
 
 Behind a reverse proxy, set `APP_URL=https://mail.example.com` so links in

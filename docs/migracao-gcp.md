@@ -72,7 +72,7 @@ Medido em 26/12/2026 no PostgreSQL 16 local, com o schema `ntask_mailflare`, um 
 - O schema vai na conexão: `DATABASE_URL=postgres://.../banco?options=-c%20search_path%3Dntask_mailflare`. Nada foi criado em `public`. Os gatilhos também dependem desse `search_path`: SQL manual precisa de `SET search_path` antes.
 - O dono aplica as migrações de `drizzle/migrations-pg`. Depois disso o serviço sobe com o papel `app`, sem DDL. Versão nova com migração pendente não sobe com o papel `app`: o dono aplica antes.
 - `npm run db:role-check -- <url do dono> <url do app>` confere subida, recebimento, leitura e envio pelo JMAP com os dois papéis. Só em banco descartável.
-- Sem DELETE, receber, ler, marcar e enviar funcionam. O rascunho enviado vai para a Lixeira em vez de sumir. As limpezas falham e gravam erro no log a cada minuto: desfazer ação, conversas do agente e importações. As limpezas diárias de sessão, desafio de login e registro de mudanças do JMAP também precisam de DELETE.
+- Sem DELETE, receber, ler, marcar e enviar funcionam. O rascunho enviado vai para a Lixeira em vez de sumir. As limpezas do que só as telas criavam saíram do agendador do Node. Sobra a limpeza diária do registro de mudanças do JMAP, que falha e grava um erro por dia no log.
 
 ## Contagens para os alertas
 
@@ -95,10 +95,14 @@ A ausência da linha por 15 minutos também é alerta: o agendador parou.
 Só lê. Mostra contagens e ids, sem conteúdo. Com as variáveis `S3_*` ou `B2_*`, confere também se o MIME e os anexos existem no bucket. Defina `MAILFLARE_DB_DIALECT=postgres`. A contagem só bate se nada for gravado entre o backup e a foto: use a recuperação por ponto no tempo na hora exata da foto.
 
 ## Telas fechadas e criação de caixa
-O servidor de produção responde só a `/api/health`, `/jmap/*`, `/.well-known/jmap` e às entregas assinadas em `/api/inbound` (`server/runtime/served-paths.ts`). O resto recebe 404 antes de chegar ao Next. Motivo: o login das telas não passa pelo IdP, e em banco vazio a primeira visita a `/setup` criava o administrador. Não há variável que abra as telas. Abrir exige PR. Fora do modo de produção (`NODE_ENV` diferente de `production`) as telas seguem abertas para o desenvolvimento local, e a imagem do `Dockerfile` não roda nesse modo.
+Decisão do Valdiram de 26/12/2026 (nTask-coordenacao#185, comentário 8099461084): o mailflare é a estrutura por baixo do MailCart, sem tela e sem login próprios. Quem usa entra pelo MailCart, pelo IdP.
 
-Com as telas fechadas, `TURNSTILE_SECRET_KEY` deixa de ser necessária no servidor. A decisão sobre o login web continua com o Duet 1.
+O mailflare responde só a `/api/health`, `/jmap/*`, `/.well-known/jmap` e às entregas assinadas em `/api/inbound` (`server/runtime/served-paths.ts`). O resto recebe 404 antes de chegar às rotas, no servidor Node e no Workers, em produção e em desenvolvimento. Não há variável que abra as telas. O código delas continua no repositório, sem acesso, porque nada se apaga sem o sim do Valdiram.
+
+`TURNSTILE_SECRET_KEY` deixa de ser necessária. As limpezas do que só as telas criavam (sessão, desafio de login, importação, desfazer e assistente) saíram do agendador do Node. O papel do aplicativo não precisa de `DELETE` para o beta. Sem ele, `jmap_changes` cresce uma linha por mudança de mensagem, e a limpeza diária dela registra um erro por dia no log.
 
 A caixa nasce por comando, com o mesmo papel do aplicativo: `node dist/mailbox-create.mjs <endereço> [nome] [--sending=resend|none] [--receiving=resend|none]`. A chave JMAP entra pela variável `MAILBOX_JMAP_KEY` (começa com `ep_` e tem mais 32 caracteres ou mais). O banco guarda só o hash e o comando não imprime a chave. Cada caixa tem conta própria, sem senha, então a chave lê só aquela caixa. Repetir o comando não muda nada.
 
 `APP_URL` com o endereço público é obrigatória no servidor: sem ela a sessão JMAP devolve o endereço interno.
+
+Falta sem as telas: ligar o recebimento pelo Resend ou pela AWS (o gancho e o segredo dele eram criados na tela de domínios) e ver os registros de DNS do domínio. O recebimento por SMTP e por `/api/inbound` assinado não depende delas.

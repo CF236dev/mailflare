@@ -2,9 +2,6 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { parse } from "node:url";
 import next from "next";
-import { WebSocketServer } from "ws";
-import { getUserFromSession } from "@/lib/auth/session";
-import { getSessionTokenFromRequest } from "@/lib/realtime/utils";
 import { processInboundMessage } from "@/lib/email/inbound";
 import { processAgentDraftJob } from "@/lib/agent/jobs/utils";
 import { processOutboundQueue, type OutboundQueueMessage } from "@/lib/email/send";
@@ -60,7 +57,7 @@ async function main() {
 	const trustProxy = ["1", "true", "yes"].includes((process.env.TRUST_PROXY ?? "").toLowerCase());
 
 	const server = createServer((request, response) => {
-		if (!dev && !isServedPath(request.url ?? "/")) {
+		if (!isServedPath(request.url ?? "/")) {
 			response.writeHead(404, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"Not found"}');
 			return;
 		}
@@ -81,27 +78,8 @@ async function main() {
 		void handle(request, response, parse(request.url ?? "/", true));
 	});
 
-	const wss = new WebSocketServer({ noServer: true });
-	server.on("upgrade", (request, socket, head) => {
-		const { pathname } = parse(request.url ?? "/");
-		// The socket belongs to the screens, which production does not serve.
-		if (!dev || pathname !== "/api/realtime") {
-			// Next's own dev-mode HMR socket, or anything else, is not ours.
-			if (dev) app.getUpgradeHandler()(request, socket, head);
-			else socket.destroy();
-			return;
-		}
-		const cookie = request.headers.cookie ?? "";
-		const token = getSessionTokenFromRequest(new Request("http://localhost/", { headers: { cookie } }));
-		void getUserFromSession(env, token).then((user) => {
-			if (!user || user.disabled) {
-				socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
-				socket.destroy();
-				return;
-			}
-			wss.handleUpgrade(request, socket, head, (ws) => runtime.realtime.attach(user.id, ws));
-		});
-	});
+	// The realtime socket belongs to the screens, which are not served.
+	server.on("upgrade", (_request, socket) => socket.destroy());
 
 	server.listen(port, host, () => {
 		console.log(`Mailflare listening on http://${host}:${port} (data in ${runtime.dataDir})`);

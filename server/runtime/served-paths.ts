@@ -8,10 +8,11 @@ const SERVED = new Set([
 ]);
 
 /**
- * What a production Node server answers. The screens and the routes behind
- * them are left out, because their login does not go through the IdP and the
- * first visitor to /setup would become the administrator. It is an allowlist
- * with no switch: opening anything else is a code change.
+ * What mailflare answers, on Node and on Workers, in every mode. It is the
+ * layer under MailCart: people sign in there, through the IdP. The screens and
+ * the routes behind them are left out, because their login does not go through
+ * the IdP and the first visitor to /setup would become the administrator. It is
+ * an allowlist with no switch: opening anything else is a code change.
  */
 export function isServedPath(rawUrl: string): boolean {
 	const path = rawUrl.split(/[?#]/, 1)[0]!;

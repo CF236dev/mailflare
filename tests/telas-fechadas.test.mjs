@@ -5,7 +5,7 @@ import test, { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
-// O servidor de produção não abre tela: o login delas não passa pelo IdP. A caixa e a chave JMAP nascem
+// O mailflare é a estrutura por baixo do MailCart e não abre tela: o login delas não passa pelo IdP. A caixa e a chave JMAP nascem
 // por comando no servidor.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -60,7 +60,7 @@ async function fixture(t) {
 	return { sql: database.db, create, count, names };
 }
 
-test("produção atende só saúde, JMAP e entregas assinadas", () => {
+test("o mailflare atende só saúde, JMAP e entregas assinadas", () => {
 	for (const path of ["/api/health", "/.well-known/jmap", "/jmap/session", "/jmap/api", "/jmap/download/conta/blob/ato%20final.pdf?type=a", "/api/inbound", "/api/inbound/resend", "/api/inbound/ses?token=x"]) {
 		assert.equal(isServedPath(path), true, path);
 	}
@@ -71,11 +71,14 @@ test("produção atende só saúde, JMAP e entregas assinadas", () => {
 });
 
 test("o servidor confere o caminho antes de entregar ao Next e não tem variável que abra as telas", () => {
-	const source = readFileSync(join(root, "server/index.ts"), "utf8");
-	const guard = source.indexOf("if (!dev && !isServedPath(");
-	assert.ok(guard > 0 && guard < source.indexOf("void handle(request, response"));
+	for (const [file, guardText, next] of [["server/index.ts", "if (!isServedPath(", "void handle(request, response"], ["worker.ts", "if (!isServedPath(", "vinextHandler.fetch("]]) {
+		const source = readFileSync(join(root, file), "utf8");
+		const guard = source.indexOf(guardText);
+		assert.ok(guard > 0 && guard < source.indexOf(next), file);
+		assert.equal(source.split(next).length, 2, `${file}: uma entrada só`);
+		assert.doesNotMatch(source, /getUserFromSession/, file);
+	}
 	assert.doesNotMatch(readFileSync(join(root, "server/runtime/served-paths.ts"), "utf8"), /process\.env/);
-	assert.match(readFileSync(join(root, "Dockerfile"), "utf8"), /NODE_ENV=production/);
 });
 
 test("o endereço de descoberta do JMAP não cita o endereço interno do servidor", async () => {

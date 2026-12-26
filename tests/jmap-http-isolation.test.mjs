@@ -310,3 +310,25 @@ test("arquivo que não existe, ou que é do outro Cartório, recusa o envio em v
 	assert.ok((await f.send("a", [{ blobId: ofA.json.blobId, name: "ok.txt" }])).submission.created?.s1);
 	assert.equal(f.bodies.length, 1);
 });
+
+test("lista de anexos acima do limite é recusada durante a leitura, sem ler o resto", async (t) => {
+	const f = await attachmentFixture(t);
+	const key = await f.issue("a");
+	const big = await f.upload(key, "user-a", new Uint8Array(10 * 1024 * 1024), "application/octet-stream");
+	const small = await f.upload(key, "user-a", "ok", "text/plain");
+	const reads = [];
+	const get = f.env.BUCKET.get;
+	f.env.BUCKET.get = async (objectKey) => { reads.push(objectKey); return get(objectKey); };
+	const cite = (blob, count) => Array.from({ length: count }, (_, index) => ({ blobId: blob.json.blobId, name: `${index}.bin` }));
+
+	const many = await f.send("a", cite(small, 11));
+	assert.equal(many.draft.notCreated?.d1?.type, "tooLarge", many.text);
+	assert.equal(reads.length, 0, "quantidade demais: nada foi lido");
+
+	const heavy = await f.send("a", cite(big, 10));
+	assert.equal(heavy.draft.notCreated?.d1?.type, "tooLarge", heavy.text);
+	assert.equal(reads.length, 3, "parou no terceiro arquivo de 10 MiB");
+	assert.equal(f.bodies.length, 0);
+
+	assert.ok((await f.send("a", cite(small, 10))).submission.created?.s1, "dentro do limite envia");
+});

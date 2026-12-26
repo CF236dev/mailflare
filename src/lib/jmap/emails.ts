@@ -6,7 +6,7 @@ import { buildSnippet, parseRawMime } from "@/lib/email/parse";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
 import { joinEmailAddressList } from "@/lib/email/address";
 import { resolveThreadId } from "@/lib/email/threading";
-import { storeMessageAttachments } from "@/lib/email/attachments";
+import { MAX_ATTACHMENT_COUNT, MAX_TOTAL_ATTACHMENT_SIZE, storeMessageAttachments } from "@/lib/email/attachments";
 import { deleteMessageWithObjects } from "@/lib/email/message-cleanup";
 import { LIMITS, KEYWORD_FLAGGED, KEYWORD_SEEN } from "./constants";
 import { JmapError, invalidArguments } from "./errors";
@@ -238,12 +238,18 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 	// A cited blob that cannot be read fails the draft: skipping it would let the message go out without its attachment.
 	const uploads: AttachmentContent[] = [];
 	const notFound: string[] = [];
-	for (const part of (value.attachments as Array<{ blobId?: string; name?: string; type?: string; disposition?: string; cid?: string }> | undefined) ?? []) {
+	const parts = (value.attachments as Array<{ blobId?: string; name?: string; type?: string; disposition?: string; cid?: string }> | undefined) ?? [];
+	// Limits are checked while reading, so a long list of blobs is never held in memory at once.
+	if (parts.length > MAX_ATTACHMENT_COUNT) return { error: { type: "tooLarge", description: `A message can include at most ${MAX_ATTACHMENT_COUNT} attachments` } };
+	let totalSize = 0;
+	for (const part of parts) {
 		const blob = part.blobId ? await readBlob(ctx, part.blobId) : null;
 		if (!blob) {
 			notFound.push(String(part.blobId ?? ""));
 			continue;
 		}
+		totalSize += blob.size;
+		if (totalSize > MAX_TOTAL_ATTACHMENT_SIZE) return { error: { type: "tooLarge", description: "Attachments exceed the 25 MB total limit" } };
 		const content = blob.body instanceof ArrayBuffer ? blob.body : await new Response(blob.body).arrayBuffer();
 		uploads.push({ filename: part.name ?? blob.name ?? "attachment", type: part.type ?? blob.type, content, disposition: part.disposition === "inline" ? ("inline" as const) : ("attachment" as const), contentId: part.cid ?? null });
 	}

@@ -16,7 +16,7 @@ import { importFlags, parseReceivedAt, resolveDraftsMailbox } from "./email-impo
 import { filterToSql, mailboxRefCondition, sortToSql } from "./email-query";
 import { getEmailState } from "./state";
 import { listAccessibleMailboxIdSet, listJmapMailboxes } from "./access";
-import { deleteUpload, readUpload, storeRawDraftMime } from "./blobs";
+import { deleteUpload, readBlob, readUpload, storeRawDraftMime } from "./blobs";
 import type { Comparator, EmailAddressObject, Filter, JmapContext, JmapMethodHandler, JmapSetError, MailboxRef } from "./types";
 import type { AttachmentContent } from "@/lib/email/attachment-types";
 import { describeErrorForLog, publicErrorMessage } from "@/lib/email/safe-error";
@@ -235,6 +235,20 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 	const html = partText(value.htmlBody);
 	const references = Array.isArray(value.references) ? (value.references as string[]).join(" ") : null;
 
+	// A cited blob that cannot be read fails the draft: skipping it would let the message go out without its attachment.
+	const uploads: AttachmentContent[] = [];
+	const notFound: string[] = [];
+	for (const part of (value.attachments as Array<{ blobId?: string; name?: string; type?: string; disposition?: string; cid?: string }> | undefined) ?? []) {
+		const blob = part.blobId ? await readBlob(ctx, part.blobId) : null;
+		if (!blob) {
+			notFound.push(String(part.blobId ?? ""));
+			continue;
+		}
+		const content = blob.body instanceof ArrayBuffer ? blob.body : await new Response(blob.body).arrayBuffer();
+		uploads.push({ filename: part.name ?? blob.name ?? "attachment", type: part.type ?? blob.type, content, disposition: part.disposition === "inline" ? ("inline" as const) : ("attachment" as const), contentId: part.cid ?? null });
+	}
+	if (notFound.length) return { error: { type: "blobNotFound", notFound, description: "An attachment is no longer available. Upload it again" } };
+
 	const id = await insertDraft(ctx, {
 		mailboxId: sender.mailboxId,
 		fromAddr: sender.fromAddr,
@@ -248,14 +262,6 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 		references,
 	});
 
-	const uploads: AttachmentContent[] = [];
-	for (const part of (value.attachments as Array<{ blobId?: string; name?: string; type?: string; disposition?: string; cid?: string }> | undefined) ?? []) {
-		const blob = part.blobId ? decodeBlobId(part.blobId) : null;
-		if (!blob || blob.kind !== "up") continue;
-		const upload = await readUpload(ctx, blob.id);
-		if (!upload) continue;
-		uploads.push({ filename: part.name ?? upload.name ?? "attachment", type: part.type ?? upload.type, content: upload.content, disposition: part.disposition === "inline" ? ("inline" as const) : ("attachment" as const), contentId: part.cid ?? null });
-	}
 	if (uploads.length) {
 		try {
 			await storeMessageAttachments(ctx.env, id, uploads);

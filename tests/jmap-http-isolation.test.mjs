@@ -223,3 +223,90 @@ test("o cabeçalho X-Mailflare-Resend-Key lido na entrada HTTP é a chave que ch
 	assert.equal(all.length, 2);
 	assert.equal(all[1].authorization, `Bearer ${INSTALL_KEY}`, "o pedido seguinte, sem cabeçalho, não herda a chave");
 });
+
+// Bucket em memória, para o upload de verdade pela entrada HTTP.
+function memoryBucket() {
+	const objects = new Map();
+	const read = (key) => {
+		const found = objects.get(key);
+		if (!found) return null;
+		return { ...found.options, size: found.bytes.byteLength, body: new Response(found.bytes).body, arrayBuffer: async () => found.bytes.slice().buffer };
+	};
+	return {
+		put: async (key, value, options = {}) => { objects.set(key, { bytes: new Uint8Array(await new Response(value).arrayBuffer()), options }); },
+		get: async (key) => read(key),
+		head: async (key) => read(key),
+		delete: async (keys) => { for (const key of [keys].flat()) objects.delete(key); },
+	};
+}
+
+async function attachmentFixture(t) {
+	const f = await fixture(t);
+	f.env.BUCKET = memoryBucket();
+	const bodies = [];
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = async (url, init = {}) => {
+		if (/\/emails(\?|$)/.test(String(url))) bodies.push(JSON.parse(String(init.body)));
+		return new Response(JSON.stringify({ id: "resend-id-1" }), { status: 200, headers: { "content-type": "application/json" } });
+	};
+	t.after(() => { globalThis.fetch = realFetch; });
+	const send = async (actor, attachments) => {
+		const response = await f.call(actor, [
+			["Email/set", { accountId: `user-${actor}`, create: { d1: { mailboxIds: { [`mb-${actor}~drafts`]: true }, from: [{ email: `${actor}@cartorio-${actor}.test` }], to: [{ email: "destino@fora.test" }], subject: "Com anexo", bodyValues: { b: { value: "Corpo" } }, textBody: [{ partId: "b", type: "text/plain" }], attachments } } }, "a"],
+			["EmailSubmission/set", { accountId: `user-${actor}`, create: { s1: { emailId: "#d1", identityId: `mb-${actor}~${actor}@cartorio-${actor}.test` } } }, "b"],
+		]);
+		const by = (wanted) => response.json.methodResponses.find(([, , id]) => id === wanted)[1];
+		return { draft: by("a"), submission: by("b"), text: response.text };
+	};
+	const upload = async (key, account, body, type) => {
+		const response = await handleJmapRequest(new Request(`https://mail.test/jmap/upload/${account}`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": type }, body }), f.env);
+		return { status: response.status, json: await response.json() };
+	};
+	const issue = async (actor) => {
+		const issued = await generateApiKey();
+		f.sql.prepare("INSERT INTO api_keys (id, user_id, name, prefix, key_hash, key_sha256, scopes, created_at) VALUES (?, ?, 'upload', ?, ?, ?, ?, 1)")
+			.run(`key-up-${actor}`, `user-${actor}`, issued.prefix, issued.hash, issued.sha256, JSON.stringify(["jmap"]));
+		return issued.fullKey;
+	};
+	return { ...f, bodies, send, upload, issue };
+}
+
+test("anexo subido pela entrada HTTP sai no envio, inclusive a imagem embutida", async (t) => {
+	const f = await attachmentFixture(t);
+	const key = await f.issue("a");
+	const pdf = await f.upload(key, "user-a", "conteudo-do-pdf", "application/pdf");
+	const image = await f.upload(key, "user-a", "imagem", "image/png");
+	assert.equal(pdf.status, 201);
+	assert.equal(pdf.json.size, 15);
+	const result = await f.send("a", [
+		{ blobId: pdf.json.blobId, name: "certidao.pdf", type: "application/pdf", disposition: "attachment" },
+		{ blobId: image.json.blobId, name: "imagem-1.png", type: "image/png", disposition: "inline", cid: "imagem-1.png" },
+	]);
+	assert.ok(result.submission.created?.s1, result.text);
+	assert.equal(f.bodies.length, 1);
+	const [first, second] = f.bodies[0].attachments;
+	assert.equal(first.filename, "certidao.pdf");
+	assert.equal(Buffer.from(first.content, "base64").toString(), "conteudo-do-pdf");
+	assert.equal(first.content_id, undefined);
+	assert.equal(second.content_id, "imagem-1.png");
+});
+
+test("arquivo que não existe, ou que é do outro Cartório, recusa o envio em vez de sair sem o anexo", async (t) => {
+	const f = await attachmentFixture(t);
+	const ofB = await f.upload(await f.issue("b"), "user-b", "segredo-do-b", "text/plain");
+	assert.equal(ofB.status, 201);
+	const ofA = await f.upload(await f.issue("a"), "user-a", "do-a", "text/plain");
+	const before = snapshot(f.sql);
+	for (const blobId of ["up~nao-existe", ofB.json.blobId, "msg~msg-b", "sem-separador", undefined]) {
+		const result = await f.send("a", [{ blobId: ofA.json.blobId, name: "ok.txt" }, { blobId, name: "falta.txt" }]);
+		assert.equal(result.draft.notCreated?.d1?.type, "blobNotFound", String(blobId));
+		assert.deepEqual(result.draft.notCreated.d1.notFound, [blobId ?? ""]);
+		assert.ok(result.submission.notCreated?.s1, result.text);
+		assert.ok(!result.text.includes("segredo-do-b"));
+	}
+	assert.equal(f.bodies.length, 0, "nada saiu para o Resend");
+	assert.equal(snapshot(f.sql), before, "nenhum rascunho ficou");
+	// Controle positivo: só o arquivo próprio envia.
+	assert.ok((await f.send("a", [{ blobId: ofA.json.blobId, name: "ok.txt" }])).submission.created?.s1);
+	assert.equal(f.bodies.length, 1);
+});

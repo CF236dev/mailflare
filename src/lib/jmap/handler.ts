@@ -3,6 +3,7 @@ import { authenticateApiRequest, hasScope } from "@/lib/api/key-auth";
 import { LIMITS, RESEND_KEY_HEADER } from "./constants";
 import { corsHeaders, JmapError, problemResponse } from "./errors";
 import { readBlob, storeUpload } from "./blobs";
+import { readBoundedBody } from "./bounded-body";
 import { processRequest, sessionState, validateRequest } from "./processor";
 import { allowJmapClient, allowJmapRequest, JMAP_RETRY_AFTER_SECONDS } from "./rate-limit";
 import { buildSession } from "./session";
@@ -50,11 +51,11 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	}
 
 	if (path === "/jmap/api" && request.method === "POST") {
-		const length = Number(request.headers.get("content-length") ?? 0);
-		if (length > LIMITS.maxSizeRequest) return problemResponse("limit", 400, "Request too large", { limit: "maxSizeRequest" });
+		const raw = await readBoundedBody(request, LIMITS.maxSizeRequest);
+		if (!raw) return problemResponse("limit", 400, "Request too large", { limit: "maxSizeRequest" });
 		let body: unknown;
 		try {
-			body = await request.json();
+			body = JSON.parse(new TextDecoder().decode(raw));
 		} catch {
 			return problemResponse("notJSON", 400, "Body is not valid JSON");
 		}
@@ -94,7 +95,8 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 		const type = request.headers.get("content-type") || "application/octet-stream";
 		const disposition = request.headers.get("content-disposition") ?? "";
 		const name = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ?? null;
-		const stored = await storeUpload(ctx, await request.arrayBuffer(), type, name ? decodeURIComponent(name) : null);
+		const content = await readBoundedBody(request, LIMITS.maxSizeUpload);
+		const stored = content ? await storeUpload(ctx, content.buffer as ArrayBuffer, type, name ? decodeURIComponent(name) : null) : null;
 		if (!stored) return problemResponse("limit", 413, "Upload too large", { limit: "maxSizeUpload" });
 		return new Response(JSON.stringify(stored), { status: 201, headers: JSON_HEADERS });
 	}

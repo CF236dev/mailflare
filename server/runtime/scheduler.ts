@@ -10,6 +10,7 @@ import { runCalendarReminders } from "@/lib/calendar/reminders";
 import { sweepImportJobs } from "@/lib/import/jobs";
 import { sweepOrphanedRawMail } from "@/lib/email/raw-sweeper";
 import { recoverUnprocessedInbound } from "@/lib/email/inbound-recovery";
+import { runDeliveryRetention } from "@/lib/email/delivery-retention";
 import { recoverOverdueSends } from "@/lib/email/outbound-recovery";
 import { describeErrorForLog } from "@/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "@/lib/messages/actions/claims";
@@ -47,6 +48,7 @@ export function startScheduler(env: CloudflareEnv) {
 		runAccountRetention(env, now).catch((error) => console.error("Account retention failed", error));
 		purgeExpiredAuthRows(env, now).catch((error) => console.error("Expired auth row purge failed", error));
 		runJmapChangeRetention(env, now).catch((error) => console.error("JMAP change retention failed", error));
+		runDeliveryRetention(env, now).catch((error) => console.error("Delivery retention failed", describeErrorForLog(error)));
 		sweepOrphanedRawMail(env, now).catch((error) => console.error("Raw mail sweep failed", error));
 	}, 60_000);
 	return () => clearInterval(timer);

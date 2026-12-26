@@ -220,8 +220,14 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 	const { input, messageId, jobId, from, mailboxId, to, cc, bcc, headers, attachments, resendKey } = delivery;
 	const db = getDb(env);
 	const toAddr = joinEmailAddressList(to);
+	const startedAt = Date.now();
+	let providerName = "unresolved";
+	let accepted = false;
+	// One line per send for the log-based alerts: outcome, provider and time, nothing about the message.
+	const logOutcome = (status: "sent" | "failed") => console.info(JSON.stringify({ event: "email.send", status, provider: providerName, durationMs: Date.now() - startedAt }));
 	try {
 		const provider = await getOutboundProviderConfig(env, from, { resendKey });
+		providerName = provider.provider;
 		// Cloudflare's 5 MiB cap forces big files into download links; Resend takes
 		// the attachments directly (the admin's outgoing limit still applies).
 		const prepared = provider.provider === "cloudflare"
@@ -259,6 +265,8 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			},
 			jobId,
 		);
+		accepted = true;
+		logOutcome("sent");
 
 		// A fresh message starts its own conversation; Cloudflare's Message-ID is what
 		// any reply will name in In-Reply-To, so key the thread by it.
@@ -299,6 +307,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			metadata: { to: toAddr, cc: cc.length ? joinEmailAddressList(cc) : undefined, subject: input.subject },
 		});
 	} catch (err) {
+		if (!accepted) logOutcome("failed");
 		const error = publicErrorMessage(err);
 		await db.update(messages).set({ status: "failed" }).where(eq(messages.id, messageId));
 		await db

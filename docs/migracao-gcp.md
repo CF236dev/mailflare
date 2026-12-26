@@ -47,3 +47,20 @@ Os 10 passos de conferência com o mailflare real (`roteiro-conferencia-real.md`
 
 ## Não medido
 Teste de blobs no GCS, custo da instância mínima, entrega do SMTP de entrada pela VM. Nada disso foi executado.
+
+## Rota de saúde
+
+`GET /api/health` responde 200 `{"status":"ok"}` ou 503 `{"status":"fail"}`. Confere o banco e o bucket com leitura, em até 3 segundos, e reusa o resultado por 10 segundos. Responde sem login, porque o monitor do Cloud Run não tem um. Não abre tela nem mostra dado. O motivo da falha sai só no log.
+
+Cada envio grava uma linha no log com `event` igual a `email.send`, `status`, `provider` e `durationMs`. O alerta de falha de envio pode usar essa linha.
+
+## Prazo dos registros de entrega
+
+As duas rotinas nascem desligadas. Sem a variável, ou com valor que não seja um número inteiro de dias, nada muda.
+
+| Variável | O que faz | Prazo da spec |
+|---|---|---|
+| `OUTBOUND_PAYLOAD_RETENTION_DAYS` | Esvazia a cópia do corpo em `outbound_jobs` de envios terminados. A linha e a mensagem em Enviados ficam. | 30 |
+| `WEBHOOK_DELIVERY_RETENTION_DAYS` | Apaga tentativas de webhook terminadas. | 90 |
+
+Ligar é exclusão de dado. Só com ordem escrita do Valdiram e cópia do banco antes.

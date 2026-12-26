@@ -17,6 +17,8 @@ import {
 } from "./worker-utils";
 import { runWithD1Session } from "./src/lib/d1-session-context";
 import { sweepOrphanedRawMail } from "./src/lib/email/raw-sweeper";
+import { runDeliveryRetention } from "./src/lib/email/delivery-retention";
+import { describeErrorForLog } from "./src/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "./src/lib/messages/actions/claims";
 import { processImportJob, sweepImportJobs } from "./src/lib/import/jobs";
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
@@ -172,6 +174,7 @@ export default {
 		// Drive trash is emptied once a day, with the 02:00 UTC cron; the 5-minute cron is for queue-like upkeep.
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runDriveTrashRetention(env, new Date(controller.scheduledTime)));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runJmapChangeRetention(env, new Date(controller.scheduledTime)));
+		if (controller.cron === "0 2 * * *") ctx.waitUntil(runDeliveryRetention(env, new Date(controller.scheduledTime)).catch((error) => console.error("Delivery retention failed", describeErrorForLog(error))));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(sweepOrphanedRawMail(env, new Date(controller.scheduledTime)).catch((error) => console.error("Raw mail sweep failed", error)));
 	},
 } satisfies ExportedHandler<CloudflareEnv>;

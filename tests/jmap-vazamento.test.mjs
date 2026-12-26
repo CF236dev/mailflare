@@ -138,6 +138,11 @@ test("envio aceito não escreve chave, corpo nem endereço no log", async (t) =>
 	// Sanidade: o dublê foi chamado com a chave e o corpo, então a busca abaixo procura o que de fato trafegou.
 	assert.equal(seen.authorization, `Bearer ${CALLER_KEY}`);
 	assert.ok(seen.body.includes(BODY) && seen.body.includes(RECIPIENT));
+	const outcomes = logs.lines.filter((line) => line.includes('"email.send"')).map((line) => JSON.parse(line));
+	assert.equal(outcomes.length, 1, "uma linha por envio");
+	assert.deepEqual(Object.keys(outcomes[0]), ["event", "status", "provider", "durationMs"]);
+	assert.equal(outcomes[0].status, "sent");
+	assert.equal(outcomes[0].provider, "resend");
 	assertClean(logs.text(), "log");
 	assert.ok(!response.text.includes(CALLER_KEY), "resposta: traz a chave");
 	assert.ok(!allTables(f).includes(CALLER_KEY), "banco: traz a chave");
@@ -154,6 +159,7 @@ test("provedor que recusa e devolve a chave, o corpo e o destinatário no erro n
 	assert.ok(failure.description.length <= 320, `descrição com ${failure.description.length} caracteres`);
 	assertClean(JSON.stringify(failure), "resposta de falha");
 	assertClean(logs.text(), "log");
+	assert.match(logs.text(), /"event":"email\.send","status":"failed","provider":"resend"/);
 	assertClean(jobErrors(f), "erro gravado no envio");
 	assert.match(jobErrors(f), /Resend: Recusado/, "o erro foi gravado, a busca olhou o lugar certo");
 	assert.ok(!allTables(f).includes(CALLER_KEY), "banco: traz a chave");

@@ -50,6 +50,10 @@ interface CloudflareEnv {
 	ABUSECH_AUTH_KEY?: string;
 	/** "off" disables the RDAP domain-age check in spam analysis. */
 	SPAM_DOMAIN_AGE_CHECK?: string;
+	/** Days to keep the message copy inside finished outbound jobs. Unset keeps it. */
+	OUTBOUND_PAYLOAD_RETENTION_DAYS?: string;
+	/** Days to keep finished webhook attempts. Unset keeps them. */
+	WEBHOOK_DELIVERY_RETENTION_DAYS?: string;
 	AGENT_RATE_LIMIT?: RateLimit;
 	/**
 	 * Backblaze B2 storage. When all four are set, B2 replaces the R2 binding for raw mail, attachments, Drive,

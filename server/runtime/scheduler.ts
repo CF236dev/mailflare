@@ -10,6 +10,7 @@ import { runCalendarReminders } from "@/lib/calendar/reminders";
 import { sweepImportJobs } from "@/lib/import/jobs";
 import { sweepOrphanedRawMail } from "@/lib/email/raw-sweeper";
 import { recoverUnprocessedInbound } from "@/lib/email/inbound-recovery";
+import { recoverOverdueSends } from "@/lib/email/outbound-recovery";
 import { describeErrorForLog } from "@/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "@/lib/messages/actions/claims";
 
@@ -21,11 +22,16 @@ export function startScheduler(env: CloudflareEnv) {
 	const recoverInbound = () => {
 		recoverUnprocessedInbound(env).catch((error) => console.error("Inbound recovery failed", describeErrorForLog(error)));
 	};
+	const recoverSends = () => {
+		recoverOverdueSends(env).catch((error) => console.error("Overdue send recovery failed", describeErrorForLog(error)));
+	};
 	recoverInbound();
+	recoverSends();
 	let ticks = 0;
 	const timer = setInterval(() => {
 		ticks += 1;
 		if (ticks % 5 === 0) recoverInbound();
+		recoverSends();
 		runAgentMaintenance(env).catch((error) => console.error("Agent maintenance failed", error));
 		runTrashRetention(env).catch((error) => console.error("Trash retention failed", error));
 		sweepImportJobs(env).catch((error) => console.error("Import job sweep failed", error));

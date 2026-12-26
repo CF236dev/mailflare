@@ -2469,5 +2469,13 @@
 	"account.openApps": "Mở menu ứng dụng",
 	"account.signOutAccountConfirm": "Đăng xuất {name} ({email})? Bạn sẽ cần đăng nhập lại để dùng tài khoản này.",
 	"invite.acceptedLabel": "Đã chấp nhận",
-	"invite.declinedLabel": "Đã từ chối"
+	"invite.declinedLabel": "Đã từ chối",
+	"auth.forgot.hint": "Hãy dùng email bạn đăng nhập. Liên kết được gửi đến email khôi phục đã lưu trong tài khoản của bạn.",
+	"update.autoUpdate": "Tự động cập nhật",
+	"update.autoUpdateFailed": "Không thể lưu cài đặt tự động cập nhật",
+	"update.autoUpdateHint": "Tự cài đặt các bản phát hành mới và thay đổi cơ sở dữ liệu.",
+	"update.availableCommits.other": "Có {count} thay đổi mới (mới nhất {target}).",
+	"update.channel": "Cập nhật khi có",
+	"update.channelCommit": "Bất kỳ thay đổi mới nào",
+	"update.channelRelease": "Phiên bản mới"
 }

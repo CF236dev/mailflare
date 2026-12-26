@@ -2487,5 +2487,14 @@
 	"account.openApps": "એપ્સ મેનુ ખોલો",
 	"account.signOutAccountConfirm": "{name} ({email}) સાઇન આઉટ કરવું છે? આ એકાઉન્ટનો ઉપયોગ કરવા માટે તમારે ફરીથી સાઇન ઇન કરવું પડશે.",
 	"invite.acceptedLabel": "સ્વીકાર્યું",
-	"invite.declinedLabel": "નકારાયું"
+	"invite.declinedLabel": "નકારાયું",
+	"auth.forgot.hint": "તમે જે ઇમેઇલથી સાઇન ઇન કરો છો તે વાપરો. લિંક તમારા એકાઉન્ટમાં સાચવેલા રિકવરી ઇમેઇલ પર મોકલવામાં આવે છે.",
+	"update.autoUpdate": "આપમેળે અપડેટ કરો",
+	"update.autoUpdateFailed": "ઑટો-અપડેટ સેટિંગ સાચવી શકાયું નથી",
+	"update.autoUpdateHint": "નવી રિલીઝ અને ડેટાબેઝ ફેરફારો આપમેળે ઇન્સ્ટોલ કરે છે.",
+	"update.availableCommits.one": "{count} નવો ફેરફાર ઉપલબ્ધ છે (નવીનતમ {target}).",
+	"update.availableCommits.other": "{count} નવા ફેરફારો ઉપલબ્ધ છે (નવીનતમ {target}).",
+	"update.channel": "અપડેટ કરો જ્યારે હોય",
+	"update.channelCommit": "કોઈપણ નવો ફેરફાર",
+	"update.channelRelease": "નવું સંસ્કરણ"
 }

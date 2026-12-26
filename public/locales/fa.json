@@ -2487,5 +2487,14 @@
 	"account.openApps": "باز کردن منوی برنامه‌ها",
 	"account.signOutAccountConfirm": "از {name} ({email}) خارج می‌شوید؟ برای استفاده از این حساب باید دوباره وارد شوید.",
 	"invite.acceptedLabel": "پذیرفته‌شده",
-	"invite.declinedLabel": "ردشده"
+	"invite.declinedLabel": "ردشده",
+	"auth.forgot.hint": "از ایمیلی استفاده کنید که با آن وارد می‌شوید. پیوند به ایمیل بازیابی ذخیره‌شده در حساب شما فرستاده می‌شود.",
+	"update.autoUpdate": "به‌روزرسانی خودکار",
+	"update.autoUpdateFailed": "تنظیم به‌روزرسانی خودکار ذخیره نشد",
+	"update.autoUpdateHint": "نسخه‌های جدید و تغییرات پایگاه داده را خودکار نصب می‌کند.",
+	"update.availableCommits.one": "{count} تغییر جدید در دسترس است (آخرین {target}).",
+	"update.availableCommits.other": "{count} تغییر جدید در دسترس است (آخرین {target}).",
+	"update.channel": "به‌روزرسانی هنگام وجود",
+	"update.channelCommit": "هر تغییر جدید",
+	"update.channelRelease": "نسخهٔ جدید"
 }

@@ -2517,5 +2517,14 @@
 	"account.openApps": "Открыть меню приложений",
 	"account.signOutAccountConfirm": "Выйти из аккаунта {name} ({email})? Чтобы пользоваться им, потребуется снова войти.",
 	"invite.acceptedLabel": "Принято",
-	"invite.declinedLabel": "Отклонено"
+	"invite.declinedLabel": "Отклонено",
+	"auth.forgot.hint": "Укажите адрес, с которым вы входите. Ссылка отправляется на резервный адрес, сохранённый в вашей учётной записи.",
+	"update.autoUpdate": "Обновлять автоматически",
+	"update.autoUpdateFailed": "Не удалось сохранить настройку автообновления",
+	"update.autoUpdateHint": "Самостоятельно устанавливает новые выпуски и изменения базы данных.",
+	"update.availableCommits.one": "Доступно {count} новое изменение (последнее {target}).",
+	"update.availableCommits.other": "Доступно новых изменений: {count} (последнее {target}).",
+	"update.channel": "Обновлять при появлении",
+	"update.channelCommit": "Любого нового изменения",
+	"update.channelRelease": "Новой версии"
 }

@@ -17,14 +17,15 @@ import {
 } from "./worker-utils";
 import { runWithD1Session } from "./src/lib/d1-session-context";
 import { sweepOrphanedRawMail } from "./src/lib/email/raw-sweeper";
+import { runDeliveryRetention } from "./src/lib/email/delivery-retention";
+import { isServedPath } from "./server/runtime/served-paths";
+import { describeErrorForLog } from "./src/lib/email/safe-error";
 import { pruneExpiredMessageActionUndoClaims } from "./src/lib/messages/actions/claims";
 import { processImportJob, sweepImportJobs } from "./src/lib/import/jobs";
+import { recoverOverdueWebhooks } from "./src/lib/email/webhook-recovery";
 import { processWebhookRetry, type WebhookRetryMessage } from "./src/lib/email/webhooks";
 import { resolveIncomingMail, forwardMessage } from "./src/lib/email/incoming";
-import { getUserFromSession } from "./src/lib/auth/session";
-import { getSessionTokenFromRequest } from "./src/lib/realtime/utils";
 import { inboundAttachmentLimitReasonFromRaw } from "./src/lib/email/inbound-attachments";
-import { hasValidSessionMutationOrigin } from "./src/lib/auth/origin";
 import {
 	getAccountForwardingDestination,
 	isForwardedMarkerValid,
@@ -44,30 +45,13 @@ export { RealtimeHub } from "./src/lib/realtime/hub";
 
 export default {
 	async fetch(request: Request, rawEnv: CloudflareEnv, ctx: ExecutionContext) {
+		// Before anything else: the screens are not served, only what MailCart and the mail providers call.
+		const { pathname } = new URL(request.url);
+		if (!isServedPath(pathname)) return Response.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
 		// Reads go through a D1 session anchored at the client's bookmark cookie so D1 can serve
 		// them from read replicas; email/queue/scheduled below keep primary reads on purpose.
 		const d1Session = withD1ReadSession(rawEnv, request);
 		const env = withDatabase(withStorage(d1Session?.env ?? rawEnv));
-		const url = new URL(request.url);
-		if (url.pathname === "/api/realtime") {
-			if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-				return new Response("Expected WebSocket upgrade", { status: 426 });
-			}
-			if (!hasValidSessionMutationOrigin(request)) {
-				return new Response("Invalid origin", { status: 403 });
-			}
-
-			const user = await getUserFromSession(env, getSessionTokenFromRequest(request));
-			if (!user || user.disabled) {
-				return new Response("Unauthorized", { status: 401 });
-			}
-
-			const hub = env.REALTIME.getByName(user.id);
-			const hubRequest = new Request("https://mailflare-realtime/connect", request);
-			hubRequest.headers.set("X-Mailflare-Realtime-User", user.id);
-			return hub.fetch(hubRequest);
-		}
-
 		const response = await runWithD1Session(d1Session?.session, () => vinextHandler.fetch(request, env, ctx));
 		return withD1BookmarkCookie(request, response, d1Session?.session);
 	},
@@ -148,7 +132,6 @@ export default {
 			} catch (err) {
 				console.error("Queue processing failed", {
 					rawR2Key: isInboundQueueMessage(msg.body) ? msg.body.rawR2Key : undefined,
-					recipient: isInboundQueueMessage(msg.body) ? msg.body.to : undefined,
 					attempts: msg.attempts,
 					error: err,
 				});
@@ -165,6 +148,8 @@ export default {
 		ctx.waitUntil(runTrashRetention(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(runFollowUpReminders(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(runCalendarReminders(env, new Date(controller.scheduledTime)));
+		// A retry cut after its claim is ignored by the queue redelivery; this picks it up.
+		ctx.waitUntil(recoverOverdueWebhooks(env, new Date(controller.scheduledTime)).catch((error) => console.error("Overdue webhook recovery failed", describeErrorForLog(error))));
 		ctx.waitUntil(sweepImportJobs(env, new Date(controller.scheduledTime)));
 		ctx.waitUntil(pruneExpiredMessageActionUndoClaims(env, new Date(controller.scheduledTime)));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runAccountRetention(env, new Date(controller.scheduledTime)));
@@ -172,6 +157,7 @@ export default {
 		// Drive trash is emptied once a day, with the 02:00 UTC cron; the 5-minute cron is for queue-like upkeep.
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runDriveTrashRetention(env, new Date(controller.scheduledTime)));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(runJmapChangeRetention(env, new Date(controller.scheduledTime)));
+		if (controller.cron === "0 2 * * *") ctx.waitUntil(runDeliveryRetention(env, new Date(controller.scheduledTime)).catch((error) => console.error("Delivery retention failed", describeErrorForLog(error))));
 		if (controller.cron === "0 2 * * *") ctx.waitUntil(sweepOrphanedRawMail(env, new Date(controller.scheduledTime)).catch((error) => console.error("Raw mail sweep failed", error)));
 	},
 } satisfies ExportedHandler<CloudflareEnv>;

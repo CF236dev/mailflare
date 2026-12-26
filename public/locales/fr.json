@@ -2502,5 +2502,14 @@
 	"account.openApps": "Ouvrir le menu des applications",
 	"account.signOutAccountConfirm": "Déconnecter {name} ({email}) ? Vous devrez vous reconnecter pour utiliser ce compte.",
 	"invite.acceptedLabel": "Acceptée",
-	"invite.declinedLabel": "Refusée"
+	"invite.declinedLabel": "Refusée",
+	"auth.forgot.hint": "Utilisez l'adresse e-mail avec laquelle vous vous connectez. Le lien est envoyé à l'adresse de récupération enregistrée sur votre compte.",
+	"update.autoUpdate": "Mettre à jour automatiquement",
+	"update.autoUpdateFailed": "Impossible d'enregistrer le réglage de mise à jour automatique",
+	"update.autoUpdateHint": "Installe automatiquement les nouvelles versions et les modifications de la base de données.",
+	"update.availableCommits.one": "{count} nouvelle modification est disponible (dernière : {target}).",
+	"update.availableCommits.other": "{count} nouvelles modifications sont disponibles (dernière : {target}).",
+	"update.channel": "Mettre à jour lorsqu'il y a",
+	"update.channelCommit": "Toute nouvelle modification",
+	"update.channelRelease": "Une nouvelle version"
 }

@@ -16,3 +16,6 @@ export const LIMITS = {
 export const KEYWORD_SEEN = "$seen";
 export const KEYWORD_FLAGGED = "$flagged";
 export const KEYWORD_DRAFT = "$draft";
+
+/** Carries the caller's own Resend key for one EmailSubmission/set. Never stored, never logged. */
+export const RESEND_KEY_HEADER = "X-Mailflare-Resend-Key";

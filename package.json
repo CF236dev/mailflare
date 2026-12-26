@@ -20,11 +20,13 @@
     "db:generate:pg": "MAILFLARE_DB_DIALECT=postgres drizzle-kit generate --config=drizzle.config.pg.ts",
     "db:generate:mysql": "MAILFLARE_DB_DIALECT=mysql drizzle-kit generate --config=drizzle.config.mysql.ts",
     "db:smoke": "node scripts/run-ts.mjs scripts/db-smoke.ts",
+    "db:role-check": "node scripts/run-ts.mjs scripts/pg-role-check.ts",
+    "restore:check": "node scripts/run-ts.mjs scripts/restore-check.ts",
+    "mailbox:create": "node scripts/run-ts.mjs scripts/mailbox-create.ts",
     "auth:recovery-link": "node scripts/run-ts.mjs scripts/passkey-recovery-link.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "migrate": "wrangler d1 migrations apply DB",
-    "db:seed": "curl -X POST http://localhost:3000/api/seed",
     "build:node": "npm run db:bundle && MAILFLARE_RUNTIME=node next build && node scripts/build-server.mjs",
     "start:node": "MAILFLARE_RUNTIME=node NODE_ENV=production node dist/server.mjs",
     "dev:node": "npm run db:bundle && node scripts/build-server.mjs && MAILFLARE_RUNTIME=node node dist/server.mjs",
@@ -117,7 +119,7 @@
     "tailwind-merge": "^3.6.0",
     "vinext": "1.0.0-beta.13",
     "workers-ai-provider": "^4.0.0",
-    "ws": "^8.21.0",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

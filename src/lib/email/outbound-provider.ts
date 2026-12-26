@@ -6,6 +6,7 @@ import { sendSesEmail } from "@/lib/aws/ses";
 import { getEmailAddress } from "@/lib/email/address";
 import { fetchSentMessageId, resendClient, resendOmittedHeaders, resendSetsMessageId, type ResendClient } from "@/lib/email/resend-api";
 import type { OutboundProviderConfig, OutboundProviderMessage, ResendKeyStatus } from "@/lib/email/outbound-provider-types";
+import { redactedErrorText } from "./safe-error";
 
 /**
  * Each domain picks its own sender: Cloudflare Email Sending, Resend, or none
@@ -34,8 +35,16 @@ export async function getResendClient(env: CloudflareEnv): Promise<ResendClient>
 	return resendClient(env, apiKey);
 }
 
-/** The provider for the domain a message is sent from. */
-export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress: string): Promise<OutboundProviderConfig> {
+/**
+ * The provider for the domain a message is sent from. A `resendKey` supplied by
+ * the caller replaces the installation key for this one delivery when the
+ * domain sends through Resend; it is ignored for any other provider.
+ */
+export async function getOutboundProviderConfig(
+	env: CloudflareEnv,
+	fromAddress: string,
+	options: { resendKey?: string } = {},
+): Promise<OutboundProviderConfig> {
 	const hostname = getEmailAddress(fromAddress).split("@")[1]?.toLowerCase();
 	const [domain] = hostname
 		? await getDb(env).select({ provider: domains.sendingProvider }).from(domains).where(eq(domains.hostname, hostname)).limit(1)
@@ -43,7 +52,10 @@ export async function getOutboundProviderConfig(env: CloudflareEnv, fromAddress:
 	if (!domain || domain.provider === "none") {
 		throw new Error(`Sending is not set up for ${hostname ?? "this domain"}. Choose a sending provider on the Domains page.`);
 	}
-	if (domain.provider === "resend") return { provider: "resend", apiKey: (await getResendClient(env)).apiKey };
+	if (domain.provider === "resend") {
+		const callerKey = options.resendKey?.trim();
+		return { provider: "resend", apiKey: callerKey || (await getResendClient(env)).apiKey };
+	}
 	if (domain.provider === "ses") return { provider: "ses", config: await requireAwsConfig(env) };
 	return { provider: "cloudflare" };
 }
@@ -94,17 +106,25 @@ async function sendWithResend(
 ): Promise<{ messageId: string }> {
 	const mintedId = message.headers?.["Message-ID"] ?? mintMessageId(message.from);
 	const setsMessageId = resendSetsMessageId(env);
-	const response = await fetch(`${client.baseUrl}/emails`, {
-		method: "POST",
-		headers: {
-			Authorization: `Bearer ${client.apiKey}`,
-			"Content-Type": "application/json",
-			...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
-		},
-		body: JSON.stringify(resendPayload(message, setsMessageId ? mintedId : null, resendOmittedHeaders(env))),
-	});
+	// The provider can echo the request in an error, and a network error can quote the headers:
+	// neither the key nor the message content may travel on in the error text.
+	const safe = (text: string) => redactedErrorText(text, [client.apiKey, ...[message.to, message.cc, message.bcc].flat(), message.subject, message.text, message.html]);
+	let response: Response;
+	try {
+		response = await fetch(`${client.baseUrl}/emails`, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${client.apiKey}`,
+				"Content-Type": "application/json",
+				...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+			},
+			body: JSON.stringify(resendPayload(message, setsMessageId ? mintedId : null, resendOmittedHeaders(env))),
+		});
+	} catch (error) {
+		throw new Error(`Resend: ${safe(error instanceof Error ? error.message : "request failed")}`);
+	}
 	const body = (await response.json().catch(() => null)) as { id?: string; message?: string } | null;
-	if (!response.ok) throw new Error(`Resend: ${body?.message ?? `request failed (${response.status})`}`);
+	if (!response.ok) throw new Error(`Resend: ${safe(typeof body?.message === "string" ? body.message : `request failed (${response.status})`)}`);
 	if (setsMessageId || !body?.id) return { messageId: mintedId };
 	// Without our own header, thread replies against the ID the provider assigned.
 	// It can be missing while the send is still queued; the minted ID is the fallback.

@@ -1,5 +1,5 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { getDb } from "@/db";
+import { getDb, type AppDatabase } from "@/db";
 import { conversationNotes, messages, outboundJobs } from "@/db/schema";
 import { newId } from "@/lib/ids";
 import { buildSnippet } from "@/lib/email/parse";
@@ -18,6 +18,7 @@ import { ensureTrackingToken, getTrackingHostForSender } from "@/lib/tracking/op
 import { setFollowUp } from "@/lib/follow-ups/service";
 import { buildTrackingPixelUrl, injectTrackingPixel, resolveTrackingOrigin } from "@/lib/tracking/open-tracking-utils";
 import { getComposePreferences } from "@/lib/compose/preferences";
+import { describeErrorForLog, publicErrorMessage } from "./safe-error";
 
 export type SendEmailInput = {
 	userId: string;
@@ -52,9 +53,17 @@ export type SendEmailInput = {
 /** How long a send started from the composer waits before it is delivered. */
 const MAX_RECIPIENTS = 50;
 const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
+const ATTACHMENT_GIVE_UP_MS = 24 * 60 * 60 * 1000;
+
+/** Per-call values that must never reach the stored job payload or the queue. */
+export type SendEmailOptions = {
+	/** Resend key of the caller, used for this delivery only instead of the installation key. */
+	resendKey?: string;
+};
 
 type PreparedDelivery = {
 	input: SendEmailInput;
+	resendKey?: string;
 	messageId: string;
 	jobId: string;
 	from: string;
@@ -82,7 +91,13 @@ function toRecipientList(value: string | string[] | undefined): string[] {
 export async function sendEmail(
 	env: CloudflareEnv,
 	input: SendEmailInput,
+	options: SendEmailOptions = {},
 ): Promise<{ messageId: string; scheduled?: boolean; undoSeconds?: number; undoRemainingMs?: number; scheduledAt?: string }> {
+	// A caller-supplied key lives only in this call. A held or scheduled send
+	// would need it later, from the queue, so those are refused up front.
+	if (options.resendKey && (input.scheduledAt || input.undoSend)) {
+		throw new Error("A send with a caller-supplied Resend key cannot be scheduled or held for undo");
+	}
 	const db = getDb(env);
 	const sender = await getAuthorizedSenderAddress(env, input);
 	const attachments = input.attachments ?? [];
@@ -174,6 +189,7 @@ export async function sendEmail(
 	const delivery: PreparedDelivery = {
 		input: { ...input, attachments: undefined },
 		messageId,
+		resendKey: options.resendKey,
 		jobId,
 		from: sender.fromAddr,
 		mailboxId: sender.mailboxId,
@@ -202,11 +218,17 @@ export async function sendEmail(
 }
 
 async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Promise<void> {
-	const { input, messageId, jobId, from, mailboxId, to, cc, bcc, headers, attachments } = delivery;
+	const { input, messageId, jobId, from, mailboxId, to, cc, bcc, headers, attachments, resendKey } = delivery;
 	const db = getDb(env);
 	const toAddr = joinEmailAddressList(to);
+	const startedAt = Date.now();
+	let providerName = "unresolved";
+	let accepted = false;
+	// One line per send for the log-based alerts: outcome, provider and time, nothing about the message.
+	const logOutcome = (status: "sent" | "failed") => console.info(JSON.stringify({ event: "email.send", status, provider: providerName, durationMs: Date.now() - startedAt }));
 	try {
-		const provider = await getOutboundProviderConfig(env, from);
+		const provider = await getOutboundProviderConfig(env, from, { resendKey });
+		providerName = provider.provider;
 		// Cloudflare's 5 MiB cap forces big files into download links; Resend takes
 		// the attachments directly (the admin's outgoing limit still applies).
 		const prepared = provider.provider === "cloudflare"
@@ -244,6 +266,8 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			},
 			jobId,
 		);
+		accepted = true;
+		logOutcome("sent");
 
 		// A fresh message starts its own conversation; Cloudflare's Message-ID is what
 		// any reply will name in In-Reply-To, so key the thread by it.
@@ -267,7 +291,7 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 		await db.update(outboundJobs).set({ status: "sent", updatedAt: new Date() }).where(eq(outboundJobs.id, jobId));
 		if (input.followUpDays) {
 			// The message is already out; a reminder that cannot be stored must not fail the send.
-			await setFollowUp(env, { messageId, userId: input.userId, days: input.followUpDays }).catch((error) => console.error("Follow-up reminder skipped", error));
+			await setFollowUp(env, { messageId, userId: input.userId, days: input.followUpDays }).catch((error) => console.error("Follow-up reminder skipped", describeErrorForLog(error)));
 		}
 
 		await dispatchWebhooks(env, input.userId, "message.outbound", {
@@ -284,7 +308,8 @@ async function deliverEmail(env: CloudflareEnv, delivery: PreparedDelivery): Pro
 			metadata: { to: toAddr, cc: cc.length ? joinEmailAddressList(cc) : undefined, subject: input.subject },
 		});
 	} catch (err) {
-		const error = err instanceof Error ? err.message : "Send failed";
+		if (!accepted) logOutcome("failed");
+		const error = publicErrorMessage(err);
 		await db.update(messages).set({ status: "failed" }).where(eq(messages.id, messageId));
 		await db
 			.update(outboundJobs)
@@ -307,7 +332,7 @@ async function withTrackingPixel(env: CloudflareEnv, messageId: string, from: st
 		const token = await ensureTrackingToken(env, messageId);
 		return injectTrackingPixel(html, buildTrackingPixelUrl(origin, token));
 	} catch (error) {
-		console.error("Read receipt skipped", error);
+		console.error("Read receipt skipped", describeErrorForLog(error));
 		return html;
 	}
 }
@@ -411,6 +436,24 @@ export async function sendScheduledMessageNow(env: CloudflareEnv, messageId: str
 	return true;
 }
 
+/**
+ * Moves the job behind the ones not tried yet, so unreadable attachments cannot fill every recovery
+ * round. Once it is a day late it is marked failed, where the sender can see it, instead of tried forever.
+ */
+async function recordAttachmentFailure(env: CloudflareEnv, db: AppDatabase, payload: OutboundQueueMessage, scheduledAt: Date, cause: unknown): Promise<void> {
+	const now = new Date();
+	const stillQueued = and(eq(outboundJobs.id, payload.jobId), eq(outboundJobs.status, "queued"));
+	if (now.getTime() - scheduledAt.getTime() < ATTACHMENT_GIVE_UP_MS) {
+		await db.update(outboundJobs).set({ updatedAt: now }).where(stillQueued);
+		return;
+	}
+	const error = publicErrorMessage(cause);
+	const [failed] = await db.update(outboundJobs).set({ status: "failed", error, updatedAt: now }).where(stillQueued).returning({ userId: outboundJobs.userId });
+	if (!failed) return;
+	await db.update(messages).set({ status: "failed" }).where(eq(messages.id, payload.messageId));
+	await dispatchWebhooks(env, failed.userId, "message.failed", { messageId: payload.messageId, error });
+}
+
 export async function processOutboundQueue(
 	env: CloudflareEnv,
 	payload: OutboundQueueMessage,
@@ -430,6 +473,14 @@ export async function processOutboundQueue(
 		await enqueueScheduledDelivery(env, delivery, scheduledAt);
 		return;
 	}
+	// Read before the claim: a failed read leaves the job queued for another try, while a claimed
+	// job is never repeated.
+	try {
+		delivery.attachments = await loadMessageAttachmentContents(env, payload.messageId);
+	} catch (error) {
+		await recordAttachmentFailure(env, db, payload, scheduledAt, error);
+		throw error;
+	}
 	// Claim the job before delivering. Cancelling deletes only a job that is still
 	// "queued", so exactly one of cancel and delivery wins.
 	const claimed = await claimJob(db, payload.jobId, job.scheduledAt);
@@ -440,6 +491,5 @@ export async function processOutboundQueue(
 		if (current?.status === "queued") await processOutboundQueue(env, payload);
 		return;
 	}
-	delivery.attachments = await loadMessageAttachmentContents(env, payload.messageId);
 	await deliverEmail(env, delivery);
 }

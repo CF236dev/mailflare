@@ -3,7 +3,8 @@ import { getDb } from "@/db";
 import { messages } from "@/db/schema";
 
 const PREFIX = "inbound/";
-const MIN_AGE_MS = 24 * 60 * 60 * 1000;
+/** A week: long enough for `recoverUnprocessedInbound` to retry through an outage and for a person to look at what still fails. */
+const MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 100;
 const MAX_PAGES = 20;
 /** D1 allows 100 bound parameters per statement. */

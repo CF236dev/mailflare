@@ -1,9 +1,11 @@
 import { getDb } from "@/db";
 import { authenticateApiRequest, hasScope } from "@/lib/api/key-auth";
-import { LIMITS } from "./constants";
+import { LIMITS, RESEND_KEY_HEADER } from "./constants";
 import { corsHeaders, JmapError, problemResponse } from "./errors";
 import { readBlob, storeUpload } from "./blobs";
+import { readBoundedBody } from "./bounded-body";
 import { processRequest, sessionState, validateRequest } from "./processor";
+import { allowJmapClient, allowJmapRequest, JMAP_RETRY_AFTER_SECONDS } from "./rate-limit";
 import { buildSession } from "./session";
 import { getEmailState, getMailboxState } from "./state";
 import type { JmapContext } from "./types";
@@ -20,13 +22,16 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 
 	if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
 	if (path === "/.well-known/jmap") {
+		// The redirect is relative: behind a proxy the request carries the listen address, not the public one.
 		// Answer in place when credentials are present: iOS (CFNetwork) drops the Authorization header when
 		// following a redirect, so a 301 to /jmap/session reaches us unauthenticated and the client sees 401.
-		if (!request.headers.get("Authorization")) return Response.redirect(`${url.origin}/jmap/session`, 301);
+		if (!request.headers.get("Authorization")) return new Response(null, { status: 301, headers: { Location: "/jmap/session", ...corsHeaders() } });
 		path = "/jmap/session";
 	}
 	if (!path.startsWith("/jmap/")) return null;
 
+	// Counted before the key is looked up, so guessing keys is bounded too.
+	if (!(await allowJmapClient(env, request))) return tooManyRequests();
 	const auth = await authenticateApiRequest(env, request);
 	if (!auth) {
 		return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -37,18 +42,21 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 	if (!hasScope(auth.scopes, "jmap")) {
 		return new Response(JSON.stringify({ error: "This API key does not have the jmap scope" }), { status: 403, headers: JSON_HEADERS });
 	}
+	if (!(await allowJmapRequest(env, auth.keyId))) return tooManyRequests();
 	const ctx: JmapContext = { env, db: getDb(env), auth, accountId: auth.userId, origin: env.APP_URL?.trim() || url.origin, createdIds: {} };
+	const resendKey = request.headers.get(RESEND_KEY_HEADER)?.trim();
+	if (resendKey) ctx.resendKey = resendKey;
 
 	if (path === "/jmap/session" && request.method === "GET") {
 		return new Response(JSON.stringify(buildSession(ctx, await sessionState(ctx))), { headers: JSON_HEADERS });
 	}
 
 	if (path === "/jmap/api" && request.method === "POST") {
-		const length = Number(request.headers.get("content-length") ?? 0);
-		if (length > LIMITS.maxSizeRequest) return problemResponse("limit", 400, "Request too large", { limit: "maxSizeRequest" });
+		const raw = await readBoundedBody(request, LIMITS.maxSizeRequest);
+		if (!raw) return problemResponse("limit", 400, "Request too large", { limit: "maxSizeRequest" });
 		let body: unknown;
 		try {
-			body = await request.json();
+			body = JSON.parse(new TextDecoder().decode(raw));
 		} catch {
 			return problemResponse("notJSON", 400, "Body is not valid JSON");
 		}
@@ -88,7 +96,8 @@ export async function handleJmapRequest(request: Request, env: CloudflareEnv): P
 		const type = request.headers.get("content-type") || "application/octet-stream";
 		const disposition = request.headers.get("content-disposition") ?? "";
 		const name = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ?? null;
-		const stored = await storeUpload(ctx, await request.arrayBuffer(), type, name ? decodeURIComponent(name) : null);
+		const content = await readBoundedBody(request, LIMITS.maxSizeUpload);
+		const stored = content ? await storeUpload(ctx, content.buffer as ArrayBuffer, type, name ? decodeURIComponent(name) : null) : null;
 		if (!stored) return problemResponse("limit", 413, "Upload too large", { limit: "maxSizeUpload" });
 		return new Response(JSON.stringify(stored), { status: 201, headers: JSON_HEADERS });
 	}
@@ -141,4 +150,10 @@ function eventSource(ctx: JmapContext, url: URL): Response {
 		},
 	});
 	return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", ...corsHeaders() } });
+}
+
+function tooManyRequests(): Response {
+	const response = problemResponse("limit", 429, "Too many requests", { limit: "rateLimit" });
+	response.headers.set("Retry-After", String(JMAP_RETRY_AFTER_SECONDS));
+	return response;
 }

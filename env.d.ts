@@ -31,6 +31,10 @@ interface CloudflareEnv {
 		import("./src/lib/realtime/hub").RealtimeHub
 	>;
 	LOGIN_RATE_LIMIT?: RateLimit;
+	/** Per API key budget for `/jmap/*` (src/lib/jmap/rate-limit.ts). Absent means no limit. */
+	JMAP_RATE_LIMIT?: RateLimit;
+	/** Per client budget for `/jmap/*`, counted before the key is checked. Absent means no limit. */
+	JMAP_CLIENT_RATE_LIMIT?: RateLimit;
 	/** Mobile device sign-in (`/api/auth/device`), stricter than the web login. */
 	DEVICE_LOGIN_RATE_LIMIT?: RateLimit;
 	/** APNs auth key for the mobile push relay (src/lib/push/native.ts). */
@@ -46,6 +50,10 @@ interface CloudflareEnv {
 	ABUSECH_AUTH_KEY?: string;
 	/** "off" disables the RDAP domain-age check in spam analysis. */
 	SPAM_DOMAIN_AGE_CHECK?: string;
+	/** Days to keep the message copy inside finished outbound jobs. Unset keeps it. */
+	OUTBOUND_PAYLOAD_RETENTION_DAYS?: string;
+	/** Days to keep finished webhook attempts. Unset keeps them. */
+	WEBHOOK_DELIVERY_RETENTION_DAYS?: string;
 	AGENT_RATE_LIMIT?: RateLimit;
 	/**
 	 * Backblaze B2 storage. When all four are set, B2 replaces the R2 binding for raw mail, attachments, Drive,

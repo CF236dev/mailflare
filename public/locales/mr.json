@@ -2487,5 +2487,14 @@
 	"account.openApps": "अ‍ॅप्स मेनू उघडा",
 	"account.signOutAccountConfirm": "{name} ({email}) साइन आउट करायचे? हे खाते वापरण्यासाठी तुम्हाला पुन्हा साइन इन करावे लागेल.",
 	"invite.acceptedLabel": "स्वीकारले",
-	"invite.declinedLabel": "नाकारले"
+	"invite.declinedLabel": "नाकारले",
+	"auth.forgot.hint": "तुम्ही ज्या ईमेलने साइन इन करता तो वापरा. लिंक तुमच्या खात्यात जतन केलेल्या रिकव्हरी ईमेलवर पाठवली जाते.",
+	"update.autoUpdate": "आपोआप अपडेट करा",
+	"update.autoUpdateFailed": "ऑटो-अपडेट सेटिंग जतन करता आले नाही",
+	"update.autoUpdateHint": "नवीन रिलीझ आणि डेटाबेस बदल आपोआप इन्स्टॉल करते.",
+	"update.availableCommits.one": "{count} नवीन बदल उपलब्ध आहे (नवीनतम {target}).",
+	"update.availableCommits.other": "{count} नवीन बदल उपलब्ध आहेत (नवीनतम {target}).",
+	"update.channel": "अपडेट करा जेव्हा असेल",
+	"update.channelCommit": "कोणताही नवीन बदल",
+	"update.channelRelease": "नवीन आवृत्ती"
 }

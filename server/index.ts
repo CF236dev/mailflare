@@ -2,9 +2,6 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { parse } from "node:url";
 import next from "next";
-import { WebSocketServer } from "ws";
-import { getUserFromSession } from "@/lib/auth/session";
-import { getSessionTokenFromRequest } from "@/lib/realtime/utils";
 import { processInboundMessage } from "@/lib/email/inbound";
 import { processAgentDraftJob } from "@/lib/agent/jobs/utils";
 import { processOutboundQueue, type OutboundQueueMessage } from "@/lib/email/send";
@@ -14,6 +11,8 @@ import { applyPendingMigrations } from "@/lib/migrations/service";
 import { isImportJobMessage, isInboundQueueMessage, isWebhookRetryMessage } from "../worker-utils";
 import { createNodeRuntime } from "./runtime/env";
 import { applyMigrations } from "./runtime/migrate";
+import { isServedPath } from "./runtime/served-paths";
+import { installSafeConsole } from "./runtime/safe-console";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
 
@@ -23,6 +22,7 @@ import { startSmtpListener } from "./runtime/smtp";
  * schedule, the same jobs worker.ts spreads across Cloudflare products.
  */
 async function main() {
+	installSafeConsole();
 	const port = Number(process.env.PORT ?? 3000);
 	const host = process.env.HOST ?? "0.0.0.0";
 	const dev = process.env.NODE_ENV !== "production";
@@ -57,6 +57,10 @@ async function main() {
 	const trustProxy = ["1", "true", "yes"].includes((process.env.TRUST_PROXY ?? "").toLowerCase());
 
 	const server = createServer((request, response) => {
+		if (!isServedPath(request.url ?? "/")) {
+			response.writeHead(404, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"Not found"}');
+			return;
+		}
 		// The only client IP that cannot be forged is the socket's. Next sees
 		// re-serialized headers, so stamp the resolved IP into a private header
 		// after removing every client-supplied forwarding header — otherwise a
@@ -74,26 +78,8 @@ async function main() {
 		void handle(request, response, parse(request.url ?? "/", true));
 	});
 
-	const wss = new WebSocketServer({ noServer: true });
-	server.on("upgrade", (request, socket, head) => {
-		const { pathname } = parse(request.url ?? "/");
-		if (pathname !== "/api/realtime") {
-			// Next's own dev-mode HMR socket, or anything else, is not ours.
-			if (dev) app.getUpgradeHandler()(request, socket, head);
-			else socket.destroy();
-			return;
-		}
-		const cookie = request.headers.cookie ?? "";
-		const token = getSessionTokenFromRequest(new Request("http://localhost/", { headers: { cookie } }));
-		void getUserFromSession(env, token).then((user) => {
-			if (!user || user.disabled) {
-				socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
-				socket.destroy();
-				return;
-			}
-			wss.handleUpgrade(request, socket, head, (ws) => runtime.realtime.attach(user.id, ws));
-		});
-	});
+	// The realtime socket belongs to the screens, which are not served.
+	server.on("upgrade", (_request, socket) => socket.destroy());
 
 	server.listen(port, host, () => {
 		console.log(`Mailflare listening on http://${host}:${port} (data in ${runtime.dataDir})`);

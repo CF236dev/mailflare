@@ -2487,5 +2487,14 @@
 	"account.openApps": "ਐਪਸ ਮੀਨੂ ਖੋਲ੍ਹੋ",
 	"account.signOutAccountConfirm": "{name} ({email}) ਨੂੰ ਸਾਈਨ ਆਉਟ ਕਰਨਾ ਹੈ? ਇਸ ਖਾਤੇ ਦੀ ਵਰਤੋਂ ਕਰਨ ਲਈ ਤੁਹਾਨੂੰ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰਨਾ ਪਵੇਗਾ।",
 	"invite.acceptedLabel": "ਸਵੀਕਾਰ ਕੀਤਾ",
-	"invite.declinedLabel": "ਰੱਦ ਕੀਤਾ"
+	"invite.declinedLabel": "ਰੱਦ ਕੀਤਾ",
+	"auth.forgot.hint": "ਉਹ ਈਮੇਲ ਵਰਤੋ ਜਿਸ ਨਾਲ ਤੁਸੀਂ ਸਾਈਨ ਇਨ ਕਰਦੇ ਹੋ। ਲਿੰਕ ਤੁਹਾਡੇ ਖਾਤੇ ਵਿੱਚ ਸੰਭਾਲੀ ਰਿਕਵਰੀ ਈਮੇਲ 'ਤੇ ਭੇਜਿਆ ਜਾਂਦਾ ਹੈ।",
+	"update.autoUpdate": "ਆਪਣੇ ਆਪ ਅੱਪਡੇਟ ਕਰੋ",
+	"update.autoUpdateFailed": "ਆਟੋ-ਅੱਪਡੇਟ ਸੈਟਿੰਗ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ",
+	"update.autoUpdateHint": "ਨਵੀਆਂ ਰਿਲੀਜ਼ਾਂ ਅਤੇ ਡਾਟਾਬੇਸ ਤਬਦੀਲੀਆਂ ਆਪਣੇ ਆਪ ਇੰਸਟਾਲ ਕਰਦਾ ਹੈ।",
+	"update.availableCommits.one": "{count} ਨਵੀਂ ਤਬਦੀਲੀ ਉਪਲਬਧ ਹੈ (ਨਵੀਨਤਮ {target})।",
+	"update.availableCommits.other": "{count} ਨਵੀਆਂ ਤਬਦੀਲੀਆਂ ਉਪਲਬਧ ਹਨ (ਨਵੀਨਤਮ {target})।",
+	"update.channel": "ਅੱਪਡੇਟ ਕਰੋ ਜਦੋਂ ਹੋਵੇ",
+	"update.channelCommit": "ਕੋਈ ਵੀ ਨਵੀਂ ਤਬਦੀਲੀ",
+	"update.channelRelease": "ਨਵਾਂ ਸੰਸਕਰਣ"
 }

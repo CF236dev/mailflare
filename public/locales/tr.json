@@ -2487,5 +2487,14 @@
 	"account.openApps": "Uygulamalar menüsünü aç",
 	"account.signOutAccountConfirm": "{name} ({email}) oturumu kapatılsın mı? Bu hesabı kullanmak için yeniden oturum açmanız gerekir.",
 	"invite.acceptedLabel": "Kabul edildi",
-	"invite.declinedLabel": "Reddedildi"
+	"invite.declinedLabel": "Reddedildi",
+	"auth.forgot.hint": "Oturum açarken kullandığınız e-postayı girin. Bağlantı, hesabınızda kayıtlı kurtarma e-postasına gönderilir.",
+	"update.autoUpdate": "Otomatik güncelle",
+	"update.autoUpdateFailed": "Otomatik güncelleme ayarı kaydedilemedi",
+	"update.autoUpdateHint": "Yeni sürümleri ve veritabanı değişikliklerini kendiliğinden yükler.",
+	"update.availableCommits.one": "{count} yeni değişiklik mevcut (en son {target}).",
+	"update.availableCommits.other": "{count} yeni değişiklik mevcut (en son {target}).",
+	"update.channel": "Şu olduğunda güncelle",
+	"update.channelCommit": "Herhangi bir yeni değişiklik",
+	"update.channelRelease": "Yeni bir sürüm"
 }

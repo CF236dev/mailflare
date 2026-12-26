@@ -14,6 +14,7 @@ import { applyPendingMigrations } from "@/lib/migrations/service";
 import { isImportJobMessage, isInboundQueueMessage, isWebhookRetryMessage } from "../worker-utils";
 import { createNodeRuntime } from "./runtime/env";
 import { applyMigrations } from "./runtime/migrate";
+import { installSafeConsole } from "./runtime/safe-console";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
 
@@ -23,6 +24,7 @@ import { startSmtpListener } from "./runtime/smtp";
  * schedule, the same jobs worker.ts spreads across Cloudflare products.
  */
 async function main() {
+	installSafeConsole();
 	const port = Number(process.env.PORT ?? 3000);
 	const host = process.env.HOST ?? "0.0.0.0";
 	const dev = process.env.NODE_ENV !== "production";

@@ -150,7 +150,6 @@ export default {
 			} catch (err) {
 				console.error("Queue processing failed", {
 					rawR2Key: isInboundQueueMessage(msg.body) ? msg.body.rawR2Key : undefined,
-					recipient: isInboundQueueMessage(msg.body) ? msg.body.to : undefined,
 					attempts: msg.attempts,
 					error: err,
 				});

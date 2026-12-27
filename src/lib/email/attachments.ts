@@ -1,7 +1,8 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { messageAttachments, messages } from "@/db/schema";
+import { domains, mailboxes, messageAttachments, messages } from "@/db/schema";
 import { newId } from "@/lib/ids";
+import { hasCartorioBuckets, mailObjectKey } from "@/lib/storage/cartorio-buckets";
 import { assessAttachmentRisk, inspectZipDirectory, locateZipDirectory, mergeRisks, type AttachmentRisk } from "@/lib/email/attachment-risk";
 import { truncateUtf8 } from "@/lib/email/inbound-limits";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
@@ -70,6 +71,19 @@ export function validateAttachments(attachments: AttachmentContent[]): void {
 	}
 }
 
+/** The domain of the mailbox a message is in. Only looked up when it decides the bucket. */
+export async function messageHostname(env: CloudflareEnv, messageId: string): Promise<string | null> {
+	if (!hasCartorioBuckets(env)) return null;
+	const [row] = await getDb(env)
+		.select({ hostname: domains.hostname })
+		.from(messages)
+		.innerJoin(mailboxes, eq(messages.mailboxId, mailboxes.id))
+		.innerJoin(domains, eq(mailboxes.domainId, domains.id))
+		.where(eq(messages.id, messageId))
+		.limit(1);
+	return row?.hostname ?? null;
+}
+
 export async function storeMessageAttachments(
 	env: CloudflareEnv,
 	messageId: string,
@@ -79,12 +93,13 @@ export async function storeMessageAttachments(
 	if (options?.validate !== false) validateAttachments(attachments);
 	const db = getDb(env);
 	const stored: StoredAttachment[] = [];
+	const hostname = attachments.length ? await messageHostname(env, messageId) : null;
 
 	try {
 		for (const attachment of attachments) {
 			const id = newId("att");
 			const filename = sanitizeFilename(attachment.filename);
-			const r2Key = `attachments/${messageId}/${id}/${filename}`;
+			const r2Key = mailObjectKey(env, hostname, `attachments/${messageId}/${id}/${filename}`);
 			const disposition = attachment.disposition ?? "attachment";
 
 			await env.BUCKET.put(r2Key, attachment.content, {
@@ -133,11 +148,12 @@ export async function copyMessageAttachments(
 	const db = getDb(env);
 	const rows = await db.select().from(messageAttachments).where(and(eq(messageAttachments.messageId, fromMessageId), isNull(messageAttachments.trashedAt)));
 	const copied: AttachmentMetadata[] = [];
+	const hostname = rows.length ? await messageHostname(env, toMessageId) : null;
 	for (const row of rows) {
 		const object = await env.BUCKET.get(row.r2Key);
 		if (!object) continue;
 		const id = newId("att");
-		const r2Key = `attachments/${toMessageId}/${id}/${sanitizeFilename(row.filename)}`;
+		const r2Key = mailObjectKey(env, hostname, `attachments/${toMessageId}/${id}/${sanitizeFilename(row.filename)}`);
 		await env.BUCKET.put(r2Key, await object.arrayBuffer(), {
 			httpMetadata: { contentType: row.contentType },
 			customMetadata: { filename: row.filename, messageId: toMessageId },

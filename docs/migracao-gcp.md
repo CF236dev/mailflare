@@ -12,7 +12,7 @@ Estado em 24/12/2026. Só texto. Nada foi criado em produção. Projeto único: 
 2. Entrada SMTP (porta 25): Cloud Run não aceita. VM pequena no Compute Engine, IP externo fixo, só o listener, entregando ao serviço por `/api/inbound` assinado (`INBOUND_WEBHOOK_SECRET`). O MX aponta para a VM.
 3. Envio: Resend no beta, com a chave de cada Cartório enviada em cada envio (`/mnt/project-files/mailflare/desenho-chave-resend-por-caixa.md`). Postal (MIT, servidor próprio) depois do beta, com a porta 25 de saída liberada pelo Google.
 4. Banco: schema próprio no `ntask-sql-prod`, papel `mailflare_app` sem DELETE, GRANT pelo rito do Banco.
-5. Blobs: um bucket do GCS, prefixo por Cartório.
+5. Blobs: um bucket do GCS por Cartório, sem exceção (decisão do Valdiram de 26/12/2026). Mais um bucket do sistema, sem e-mail nenhum. Ver "Um bucket por Cartório".
 6. Segredos no Secret Manager, nomes `ntask-mailflare-prod-*`. Só os nomes entram em arquivo.
 7. Build: Cloud Build por merge na `main`, imagem com tag `{sha}`, nunca `latest`.
 8. Agendador interno para os jobs de 5 minutos e diário. Sem Cloud Scheduler.
@@ -106,3 +106,22 @@ A caixa nasce por comando, com o mesmo papel do aplicativo: `node dist/mailbox-c
 `APP_URL` com o endereço público é obrigatória no servidor: sem ela a sessão JMAP devolve o endereço interno.
 
 Falta sem as telas: ligar o recebimento pelo Resend ou pela AWS (o gancho e o segredo dele eram criados na tela de domínios) e ver os registros de DNS do domínio. O recebimento por SMTP e por `/api/inbound` assinado não depende delas.
+
+## Um bucket por Cartório
+
+Vale para o que chega, os anexos, os rascunhos e os envios de arquivo pelo JMAP.
+
+| Variável | Valor |
+|---|---|
+| `S3_ENDPOINT` | `storage.googleapis.com` |
+| `S3_REGION` | `auto` |
+| `S3_BUCKET` | Bucket do sistema. Guarda só o segredo de assinatura gerado, as marcas de entrega repetida e a conferência de saúde |
+| `S3_CARTORIO_BUCKETS` | JSON com um bucket por Cartório e os domínios dele: `{"bucket-do-cartorio-a":["cartorio-a.example"],"bucket-do-cartorio-b":["cartorio-b.example"]}` |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | HMAC de uma conta de serviço com acesso a esses buckets |
+
+- O servidor não sobe com `S3_*` e sem `S3_CARTORIO_BUCKETS`. Também não sobe com o JSON errado, com um domínio em dois buckets ou com o bucket do sistema na lista.
+- E-mail de domínio sem bucket é recusado com erro temporário e não vai para outro bucket. `mailbox-create` recusa o domínio antes de gravar. Dê ao job o mesmo `S3_CARTORIO_BUCKETS` do servidor.
+- O domínio fica no começo do nome do objeto (`d/<domínio>/...`). Trocar o bucket de um domínio não move o que já foi gravado.
+- O backup em JSON do mailflare junta todos os Cartórios num arquivo, por isso é recusado neste modo. O backup é o do Cloud SQL.
+- Cartório novo: crie o bucket, acrescente a linha no JSON, publique a revisão e só então rode `mailbox-create`.
+- Não medi num bucket real do GCS.

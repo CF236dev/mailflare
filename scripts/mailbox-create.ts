@@ -4,13 +4,14 @@
  *   MAILBOX_JMAP_KEY=ep_... node dist/mailbox-create.mjs <address> [name] [--sending=resend|none] [--receiving=resend|none] [--revoke-others]
  *
  * With --revoke-others, every other key of the mailbox stops working: use it to replace a key.
- * Needs DATABASE_URL. The key comes in through the environment and is never
+ * Needs DATABASE_URL, and S3_CARTORIO_BUCKETS with the value the server has. The key comes in through the environment and is never
  * printed, so it does not end up in the job log.
  */
 import { createDb } from "@/db";
 import { openExternalDatabase } from "@/db/external";
 import { getDatabaseConfig } from "@/db/with-database";
 import { provisionJmapMailbox } from "@/lib/mailboxes/provision-jmap";
+import { assertDomainHasBucket } from "@/lib/storage/cartorio-buckets";
 
 function fail(message: string): never {
 	console.error(message);
@@ -26,6 +27,8 @@ const provider = (name: string, fallback: "resend" | "none") => (args.find((arg)
 
 const external = openExternalDatabase(getDatabaseConfig(process.env as never), true);
 try {
+	// Before the first write: a mailbox without a bucket could not receive.
+	assertDomainHasBucket(process.env as never, address!.slice(address!.lastIndexOf("@") + 1).trim());
 	const result = await provisionJmapMailbox(createDb(external as unknown as D1Database), {
 		address: address!,
 		displayName,

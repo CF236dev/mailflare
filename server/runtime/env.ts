@@ -2,6 +2,8 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { getDatabaseConfig, withDatabase } from "@/db/with-database";
 import { withStorage } from "@/lib/storage";
+import { getObjectStorageConfig } from "@/lib/storage/b2-config";
+import { hasCartorioBuckets } from "@/lib/storage/cartorio-buckets";
 import { openFileBucket } from "./file-bucket";
 import { openMailer, type Mailer, type MailerConfig } from "./mailer";
 import { jmapRateLimiters, openAssets, openRateLimiter } from "./misc";
@@ -67,6 +69,8 @@ export function createNodeRuntime(): NodeRuntime {
 		B2_ENDPOINT: optional("B2_ENDPOINT"),
 		S3_BUCKET: optional("S3_BUCKET"),
 		S3_REGION: optional("S3_REGION") ?? optional("AWS_REGION"),
+		S3_ENDPOINT: optional("S3_ENDPOINT"),
+		S3_CARTORIO_BUCKETS: optional("S3_CARTORIO_BUCKETS"),
 		S3_ACCESS_KEY_ID: optional("S3_ACCESS_KEY_ID") ?? optional("AWS_ACCESS_KEY_ID"),
 		S3_SECRET_ACCESS_KEY: optional("S3_SECRET_ACCESS_KEY") ?? optional("AWS_SECRET_ACCESS_KEY"),
 		CF_TOKEN: optional("CF_TOKEN"),
@@ -86,6 +90,7 @@ export function createNodeRuntime(): NodeRuntime {
 		VAPID_PRIVATE_KEY: optional("VAPID_PRIVATE_KEY"),
 		VAPID_SUBJECT: optional("VAPID_SUBJECT"),
 	} as unknown as CloudflareEnv;
+	if (getObjectStorageConfig(env) && !hasCartorioBuckets(env)) throw new Error("Set S3_CARTORIO_BUCKETS: each Cartório keeps its mail in its own bucket.");
 	const storageEnv = withDatabase(withStorage(env));
 	realtime.bindEnv(storageEnv);
 

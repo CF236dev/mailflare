@@ -70,6 +70,8 @@ interface CloudflareEnv {
 	S3_BUCKET?: string;
 	S3_REGION?: string;
 	S3_ENDPOINT?: string;
+	/** One bucket per Cartório, as JSON: bucket name to its list of domains. S3_BUCKET then holds only system objects. */
+	S3_CARTORIO_BUCKETS?: string;
 	S3_ACCESS_KEY_ID?: string;
 	S3_SECRET_ACCESS_KEY?: string;
 	CF_TOKEN?: string;

@@ -1,3 +1,4 @@
+import { mailObjectKey } from "@/lib/storage/cartorio-buckets";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { messages, outboundJobs, users } from "@/db/schema";
@@ -297,7 +298,7 @@ export async function storeRawToR2(
 	to: string,
 	raw: ArrayBuffer,
 ): Promise<string> {
-	const key = `inbound/${Date.now()}-${newId()}.eml`;
+	const key = mailObjectKey(env, getEmailAddress(to).split("@").pop(), `inbound/${Date.now()}-${newId()}.eml`);
 	await env.BUCKET.put(key, raw, {
 		httpMetadata: { contentType: "message/rfc822" },
 		customMetadata: { from, to },

@@ -43,7 +43,7 @@ const load = (name) => import(pathToFileURL(join(outDir, `${name}.mjs`)).href);
 const { withStorage } = await load("storage");
 const { parseCartorioBuckets, mailObjectKey } = await load("buckets");
 const { intakeIncomingMail } = await load("intake");
-const { processInboundMessage } = await load("inbound");
+const { processInboundMessage, storeRawToR2 } = await load("inbound");
 const { recoverUnprocessedInbound } = await load("recovery");
 const { sweepOrphanedRawMail } = await load("sweeper");
 const { copyMessageAttachments } = await load("attachments");
@@ -60,11 +60,12 @@ const DAY = 86_400_000;
 /** S3 em memória: `buckets` guarda bucket -> chave -> objeto. */
 function memoryS3(t) {
 	const buckets = new Map();
+	const outside = [];
 	const down = new Set();
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = async (input, init = {}) => {
 		const url = new URL(String(input.url ?? input));
-		if (!url.host.endsWith(".storage.test")) return new Response("", { status: 404 });
+		if (!url.host.endsWith(".storage.test")) { outside.push(url.host); return new Response("", { status: 404 }); }
 		const name = url.host.slice(0, -".storage.test".length);
 		if (down.has(name)) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
 		const objects = buckets.get(name) ?? buckets.set(name, new Map()).get(name);
@@ -86,7 +87,7 @@ function memoryS3(t) {
 		return new Response(method === "HEAD" ? null : object.body, { headers });
 	};
 	t.after(() => { globalThis.fetch = realFetch; });
-	return { buckets, down, keys: (name) => [...(buckets.get(name)?.keys() ?? [])].sort() };
+	return { buckets, down, outside, keys: (name) => [...(buckets.get(name)?.keys() ?? [])].sort() };
 }
 
 async function fixture(t, extra = {}) {
@@ -108,7 +109,7 @@ async function fixture(t, extra = {}) {
 		keys[id] = issued.fullKey;
 	}
 	const queued = [];
-	const env = withStorage({ DB: database, ...S3, S3_CARTORIO_BUCKETS: MAP, INBOUND_WEBHOOK_SECRET: "ficticio", INBOUND_QUEUE: { send: async (body) => void queued.push(body) }, OUTBOUND_QUEUE: { send: async () => {} }, ...extra });
+	const env = withStorage({ DB: database, MAILFLARE_RUNTIME: "node", ...S3, S3_CARTORIO_BUCKETS: MAP, INBOUND_WEBHOOK_SECRET: "ficticio", INBOUND_QUEUE: { send: async (body) => void queued.push(body) }, OUTBOUND_QUEUE: { send: async () => {} }, ...extra });
 	for (const method of ["error", "warn", "info"]) t.mock.method(console, method, () => {});
 	const jmap = (actor, path, init = {}) => handleJmapRequest(new Request(`https://mail.test${path}`, { ...init, headers: { Authorization: `Bearer ${keys[actor]}`, ...init.headers } }), env);
 	return { s3, sql, env, queued, jmap };
@@ -158,6 +159,21 @@ test("e-mail e anexo de cada Cartório ficam só no bucket dele", async (t) => {
 	await copyMessageAttachments(f.env, a, b);
 	assert.equal(f.s3.keys("mail-cartorio-b").length, 3, "a cópia vai para o bucket de quem recebe");
 	everyKeyBelongsTo(f, "mail-cartorio-b", "cartorio-b.test");
+});
+
+test("receber e-mail não consulta o gravatar.com sobre quem escreveu", async (t) => {
+	const f = await fixture(t);
+	await receive(f, "a@cartorio-a.test");
+	await processInboundMessage(f.env, f.queued[0]);
+	assert.equal(f.sql.prepare("SELECT count(*) AS n FROM contacts").get().n, 1, "o contato foi criado");
+	assert.ok(!f.s3.outside.includes("gravatar.com"), f.s3.outside.join());
+});
+
+test("a entrada de e-mail do Workers também escolhe o bucket pelo domínio", async (t) => {
+	const f = await fixture(t);
+	assert.match(await storeRawToR2(f.env, "fora@fora.test", "b@cartorio-b.test", mime("b@cartorio-b.test")), /^d\/cartorio-b\.test\/inbound\//);
+	assert.equal(f.s3.keys("mail-cartorio-b").length, 1);
+	await assert.rejects(storeRawToR2(f.env, "fora@fora.test", "c@sem-bucket.test", mime("c@sem-bucket.test")), /no bucket/);
 });
 
 test("domínio sem bucket é recusado, e nada é gravado em outro lugar", async (t) => {

@@ -2,7 +2,7 @@ import { forwardedMarker, getAccountForwardingDestination, isForwardedMarkerVali
 import { resolveIncomingMail } from "@/lib/email/incoming";
 import { getEmailAddress } from "@/lib/email/address";
 import { inboundStorageKey } from "@/lib/email/inbound-id";
-import { mailObjectKey } from "@/lib/storage/cartorio-buckets";
+import { mailObjectKey, putOnce } from "@/lib/storage/cartorio-buckets";
 import type { InboundQueueMessage } from "@/lib/email/inbound";
 import type { IntakeActions, IntakeInput, IntakeResult } from "@/lib/email/intake-types";
 
@@ -43,7 +43,7 @@ export async function intakeIncomingMail(env: CloudflareEnv, input: IntakeInput,
 	// (scoped by mailbox): the consumer dedupes by `(mailboxId, rawR2Key)`.
 	const hostname = decision?.mailbox?.hostname ?? getEmailAddress(input.to).split("@").pop();
 	const rawR2Key = mailObjectKey(env, hostname, await inboundStorageKey(input.raw, decision?.mailbox?.mailboxId));
-	await env.BUCKET.put(rawR2Key, input.raw, {
+	await putOnce(env.BUCKET, rawR2Key, input.raw, {
 		httpMetadata: { contentType: "message/rfc822" },
 		customMetadata: { from: input.from, to: input.to },
 	});

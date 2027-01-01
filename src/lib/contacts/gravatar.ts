@@ -1,5 +1,6 @@
 import { contactAvatarKeyFor } from "./avatar";
 import { avatarPreviewKeyFor } from "@/lib/avatar-images";
+import { isNodeRuntime } from "@/lib/runtime";
 
 const MAX_GRAVATAR_SIZE = 2 * 1024 * 1024;
 const ALLOWED_GRAVATAR_TYPES = new Set([
@@ -14,6 +15,8 @@ export async function importGravatarAvatar(
 	userId: string,
 	email: string,
 ): Promise<string | null> {
+	// The Node server never tells a third party who writes to a Cartório, not even as a hash.
+	if (isNodeRuntime(env)) return null;
 	try {
 		const normalizedEmail = email.trim().toLowerCase();
 		const digest = await crypto.subtle.digest(

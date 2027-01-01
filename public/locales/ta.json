@@ -2487,5 +2487,14 @@
 	"account.openApps": "ஆப்ஸ் மெனுவைத் திற",
 	"account.signOutAccountConfirm": "{name} ({email}) கணக்கிலிருந்து வெளியேறவா? இந்தக் கணக்கைப் பயன்படுத்த மீண்டும் உள்நுழைய வேண்டும்.",
 	"invite.acceptedLabel": "ஏற்கப்பட்டது",
-	"invite.declinedLabel": "நிராகரிக்கப்பட்டது"
+	"invite.declinedLabel": "நிராகரிக்கப்பட்டது",
+	"auth.forgot.hint": "நீங்கள் உள்நுழையப் பயன்படுத்தும் மின்னஞ்சலைப் பயன்படுத்தவும். இணைப்பு உங்கள் கணக்கில் சேமிக்கப்பட்ட மீட்பு மின்னஞ்சலுக்கு அனுப்பப்படும்.",
+	"update.autoUpdate": "தானாகப் புதுப்பி",
+	"update.autoUpdateFailed": "தானியங்கு புதுப்பிப்பு அமைப்பைச் சேமிக்க முடியவில்லை",
+	"update.autoUpdateHint": "புதிய வெளியீடுகளையும் தரவுத்தள மாற்றங்களையும் தானாகவே நிறுவும்.",
+	"update.availableCommits.one": "{count} புதிய மாற்றம் உள்ளது (சமீபத்தியது {target}).",
+	"update.availableCommits.other": "{count} புதிய மாற்றங்கள் உள்ளன (சமீபத்தியது {target}).",
+	"update.channel": "புதுப்பிக்க வேண்டியது இருக்கும்போது",
+	"update.channelCommit": "எந்தப் புதிய மாற்றமும்",
+	"update.channelRelease": "புதிய பதிப்பு"
 }

@@ -1,3 +1,4 @@
+import { mailObjectKey } from "@/lib/storage/cartorio-buckets";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { messages, outboundJobs, users } from "@/db/schema";
@@ -54,13 +55,13 @@ export async function processInboundMessage(
 	const dropRaw = () => env.BUCKET.delete(payload.rawR2Key).catch((error) => console.error(`Raw cleanup failed for ${payload.rawR2Key}`, error));
 
 	if (!decision) {
-		console.warn(`No routing for inbound address: ${payload.to}`);
+		console.warn(`No routing for inbound mail ${payload.rawR2Key}`);
 		await dropRaw();
 		return;
 	}
 
 	if (decision.action === "reject") {
-		console.warn(`Rejected inbound: ${payload.to}`);
+		console.warn(`Rejected inbound mail ${payload.rawR2Key}`);
 		await dropRaw();
 		return;
 	}
@@ -68,7 +69,7 @@ export async function processInboundMessage(
 	// A forward decision only reaches the queue when the rule keeps a copy; without a
 	// destination mailbox there is nothing to store.
 	if (decision.action === "forward" && !decision.keepCopy) {
-		console.info(`Forward ${payload.to} -> ${decision.forwardTo}`);
+		console.info(`Forwarded inbound mail ${payload.rawR2Key}`);
 		await dropRaw();
 		return;
 	}
@@ -101,13 +102,13 @@ export async function processInboundMessage(
 		parsed = boundParsedEmail(await parseRawMime(buffer));
 	} catch (error) {
 		// Deterministic: a retry would repeat the same expensive parse, so drop the message.
-		console.warn(`Inbound MIME rejected for ${payload.to}`, error);
+		console.warn(`Inbound MIME rejected for ${payload.rawR2Key}`, error);
 		await env.BUCKET.delete(payload.rawR2Key);
 		return;
 	}
 	const attachmentLimitReason = inboundAttachmentLimitReason(parsed.attachments);
 	if (attachmentLimitReason) {
-		console.warn(`Inbound attachment limit reached for ${payload.to}: ${attachmentLimitReason}`);
+		console.warn(`Inbound attachment limit reached for ${payload.rawR2Key}: ${attachmentLimitReason}`);
 		await env.BUCKET.delete(payload.rawR2Key);
 		return;
 	}
@@ -182,7 +183,6 @@ export async function processInboundMessage(
 	} catch (error) {
 		console.error("Inbound thread lookup failed", {
 			rawR2Key: payload.rawR2Key,
-			recipient: payload.to,
 			referenceCount: parsed.references.length,
 			error,
 		});
@@ -298,7 +298,7 @@ export async function storeRawToR2(
 	to: string,
 	raw: ArrayBuffer,
 ): Promise<string> {
-	const key = `inbound/${Date.now()}-${newId()}.eml`;
+	const key = mailObjectKey(env, getEmailAddress(to).split("@").pop(), `inbound/${Date.now()}-${newId()}.eml`);
 	await env.BUCKET.put(key, raw, {
 		httpMetadata: { contentType: "message/rfc822" },
 		customMetadata: { from, to },

@@ -128,7 +128,7 @@ export function startSmtpListener(
 							forward: async (destination) => mailer.sendRaw(from, destination, raw),
 						},
 					).catch((error) => {
-						console.error(`SMTP intake failed for ${recipient.address}`, error);
+						console.error("SMTP intake failed", error);
 						return null;
 					});
 					if (!result) {

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, lte, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import type { AppDatabase } from "@/db";
 import { webhookDeliveries, webhooks } from "@/db/schema";
@@ -25,6 +25,10 @@ type WebhookRow = typeof webhooks.$inferSelect;
 type DeliveryRow = typeof webhookDeliveries.$inferSelect;
 
 const REQUEST_TIMEOUT_MS = 10_000;
+/** While claimed, no other round picks the row; long enough for one attempt. */
+export const WEBHOOK_CLAIM_MS = 5 * 60 * 1000;
+/** A queue timer can fire slightly before the stored time. */
+const TIMER_TOLERANCE_MS = 10 * 1000;
 const MAX_RESPONSE_SNIPPET = 500;
 
 /** Exponential backoff, capped at one hour: 1m, 2m, 4m, 8m, 16m... */
@@ -164,6 +168,19 @@ export async function processWebhookRetry(
 	env: CloudflareEnv,
 	message: WebhookRetryMessage,
 ): Promise<void> {
+	// A manual retry may have settled the delivery while this timer was waiting, and a late timer can
+	// meet the recovery round. Whoever moves `nextRetryAt` forward first makes the call.
+	const now = Date.now();
+	const [claimed] = await getDb(env)
+		.update(webhookDeliveries)
+		.set({ nextRetryAt: new Date(now + WEBHOOK_CLAIM_MS) })
+		.where(and(
+			eq(webhookDeliveries.id, message.deliveryId),
+			eq(webhookDeliveries.status, "retrying"),
+			or(isNull(webhookDeliveries.nextRetryAt), lte(webhookDeliveries.nextRetryAt, new Date(now + TIMER_TOLERANCE_MS))),
+		))
+		.returning({ id: webhookDeliveries.id });
+	if (!claimed) return;
 	await runDelivery(env, message.deliveryId);
 }
 

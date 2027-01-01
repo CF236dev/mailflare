@@ -52,11 +52,13 @@ async function fixture(t) {
 	const database = new SqliteDatabase(":memory:");
 	t.after(() => database.db.close());
 	await applyMigrations(database, join(root, "drizzle/migrations"));
-	const env = { DB: database, MAILFLARE_RUNTIME: "node", EMAIL: { configured: true } };
+	// O Turnstile é obrigatório (sem chave a verificação falha). A chave aqui é fictícia e a resposta é simulada.
+	const env = { DB: database, MAILFLARE_RUNTIME: "node", EMAIL: { configured: true }, TURNSTILE_SECRET_KEY: "chave-ficticia" };
 	globalThis.__mailflareNodeEnv = env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const calls = [];
 	t.mock.method(globalThis, "fetch", async (url) => {
+		if (String(url).startsWith("https://challenges.cloudflare.com/turnstile/")) return new Response(JSON.stringify({ success: true }));
 		calls.push(String(url));
 		throw new Error(`Cloudflare must not be contacted during skipped DNS setup: ${url}`);
 	});
@@ -131,6 +133,7 @@ test("first-run setup domain plus register with skipDns records the domain as ma
 		username: "ada",
 		password: "correct-horse",
 		resetEmail: "ada@personal.test",
+		turnstileToken: "token-ficticio",
 	});
 	const createdBody = await created.json();
 	assert.equal(created.status, 200, JSON.stringify(createdBody));

@@ -2517,5 +2517,14 @@
 	"account.openApps": "Otwórz menu aplikacji",
 	"account.signOutAccountConfirm": "Wylogować {name} ({email})? Aby korzystać z tego konta, trzeba będzie zalogować się ponownie.",
 	"invite.acceptedLabel": "Zaakceptowano",
-	"invite.declinedLabel": "Odrzucono"
+	"invite.declinedLabel": "Odrzucono",
+	"auth.forgot.hint": "Użyj adresu e-mail, którym się logujesz. Link zostanie wysłany na adres odzyskiwania zapisany na Twoim koncie.",
+	"update.autoUpdate": "Aktualizuj automatycznie",
+	"update.autoUpdateFailed": "Nie udało się zapisać ustawienia automatycznej aktualizacji",
+	"update.autoUpdateHint": "Samodzielnie instaluje nowe wydania i zmiany w bazie danych.",
+	"update.availableCommits.one": "Dostępna jest {count} nowa zmiana (najnowsza {target}).",
+	"update.availableCommits.other": "Dostępne nowe zmiany: {count} (najnowsza {target}).",
+	"update.channel": "Aktualizuj, gdy pojawi się",
+	"update.channelCommit": "Dowolna nowa zmiana",
+	"update.channelRelease": "Nowa wersja"
 }

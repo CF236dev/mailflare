@@ -2469,5 +2469,13 @@
 	"account.openApps": "アプリメニューを開く",
 	"account.signOutAccountConfirm": "{name} ({email}) をサインアウトしますか？このアカウントを使うには、もう一度サインインする必要があります。",
 	"invite.acceptedLabel": "承諾済み",
-	"invite.declinedLabel": "辞退済み"
+	"invite.declinedLabel": "辞退済み",
+	"auth.forgot.hint": "サインインに使用しているメールアドレスを入力してください。リンクはアカウントに保存された再設定用メールアドレスに送信されます。",
+	"update.autoUpdate": "自動的に更新する",
+	"update.autoUpdateFailed": "自動更新の設定を保存できませんでした",
+	"update.autoUpdateHint": "新しいリリースとデータベースの変更を自動でインストールします。",
+	"update.availableCommits.other": "{count} 件の新しい変更があります(最新 {target})。",
+	"update.channel": "更新するタイミング",
+	"update.channelCommit": "新しい変更があるたび",
+	"update.channelRelease": "新しいバージョン"
 }

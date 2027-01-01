@@ -2517,5 +2517,14 @@
 	"account.openApps": "Відкрити меню застосунків",
 	"account.signOutAccountConfirm": "Вийти з облікового запису {name} ({email})? Щоб користуватися ним, потрібно буде ввійти знову.",
 	"invite.acceptedLabel": "Прийнято",
-	"invite.declinedLabel": "Відхилено"
+	"invite.declinedLabel": "Відхилено",
+	"auth.forgot.hint": "Вкажіть адресу, з якою ви входите. Посилання надсилається на резервну адресу, збережену у вашому обліковому записі.",
+	"update.autoUpdate": "Оновлювати автоматично",
+	"update.autoUpdateFailed": "Не вдалося зберегти налаштування автооновлення",
+	"update.autoUpdateHint": "Самостійно встановлює нові випуски та зміни бази даних.",
+	"update.availableCommits.one": "Доступна {count} нова зміна (остання {target}).",
+	"update.availableCommits.other": "Доступно нових змін: {count} (остання {target}).",
+	"update.channel": "Оновлювати за появи",
+	"update.channelCommit": "Будь-якої нової зміни",
+	"update.channelRelease": "Нової версії"
 }

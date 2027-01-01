@@ -109,7 +109,7 @@ npm run db:migrate:local
 npm run dev
 ```
 
-Add your Cloudflare credentials to `.dev.vars`, then open [localhost:3000](http://localhost:3000). Run `npm run db:seed` to load sample data.
+Add your Cloudflare credentials to `.dev.vars`, then open [localhost:3000](http://localhost:3000).
 
 - `npm run build`: build the Worker
 - `npm run deploy`: build and deploy

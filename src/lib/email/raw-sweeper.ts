@@ -1,9 +1,12 @@
 import { inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { messages } from "@/db/schema";
+import { mailObjectPrefixes } from "@/lib/storage/cartorio-buckets";
+import { describeErrorForLog } from "./safe-error";
 
 const PREFIX = "inbound/";
-const MIN_AGE_MS = 24 * 60 * 60 * 1000;
+/** A week: long enough for `recoverUnprocessedInbound` to retry through an outage and for a person to look at what still fails. */
+const MIN_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PAGE = 100;
 const MAX_PAGES = 20;
 /** D1 allows 100 bound parameters per statement. */
@@ -16,11 +19,24 @@ const LOOKUP_BATCH = 50;
  * mail accepted for addresses that never resolved to a mailbox.
  */
 export async function sweepOrphanedRawMail(env: CloudflareEnv, now = new Date()): Promise<number> {
+	let removed = 0;
+	// One Cartório whose bucket does not answer must not hold back the others.
+	for (const prefix of mailObjectPrefixes(env, PREFIX)) {
+		try {
+			removed += await sweepPrefix(env, prefix, now);
+		} catch (error) {
+			console.error(`Raw mail sweep failed for ${prefix}`, describeErrorForLog(error));
+		}
+	}
+	return removed;
+}
+
+async function sweepPrefix(env: CloudflareEnv, prefix: string, now: Date): Promise<number> {
 	const db = getDb(env);
 	let removed = 0;
 	let cursor: string | undefined;
 	for (let page = 0; page < MAX_PAGES; page += 1) {
-		const listing = await env.BUCKET.list({ prefix: PREFIX, cursor, limit: PAGE });
+		const listing = await env.BUCKET.list({ prefix, cursor, limit: PAGE });
 		const old = listing.objects.filter((object) => now.getTime() - object.uploaded.getTime() > MIN_AGE_MS).map((object) => object.key);
 		const orphans: string[] = [];
 		for (let index = 0; index < old.length; index += LOOKUP_BATCH) {

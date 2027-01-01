@@ -1,3 +1,5 @@
+import { describeErrorForLog } from "@/lib/email/safe-error";
+
 /**
  * The Queue producer API with an in-process consumer. Delivery order and the
  * retry policy match wrangler.jsonc (three retries, ten seconds apart on
@@ -5,6 +7,16 @@
  * enqueued, so a restart at worst leaves a message unprocessed in the blob
  * store, never lost.
  */
+const JOB_ID_FIELDS = ["kind", "jobId", "messageId", "deliveryId", "rawR2Key"] as const;
+
+/** The fields that locate a job in the database or the bucket, and nothing else of it. */
+export function describeJob(body: unknown): string {
+	if (typeof body !== "object" || body === null) return "job";
+	const record = body as Record<string, unknown>;
+	const parts = JOB_ID_FIELDS.filter((field) => typeof record[field] === "string").map((field) => `${field}=${record[field] as string}`);
+	return parts.length ? parts.join(" ") : "job";
+}
+
 export type QueueConsumer = (body: unknown) => Promise<void>;
 
 type Pending = { body: unknown; attempts: number };
@@ -50,9 +62,11 @@ export class InProcessQueue {
 		try {
 			await this.consumer(pending.body);
 		} catch (error) {
-			console.error(`Queue ${this.name}: job failed`, error);
+			// A job carries addresses, and an import job carries the IMAP password: the log gets
+			// only what identifies the job, never its body.
+			console.error(`Queue ${this.name}: job failed`, describeErrorForLog(error));
 			if (pending.attempts < this.maxRetries) this.schedule({ body: pending.body, attempts: pending.attempts + 1 }, 10_000);
-			else console.error(`Queue ${this.name}: giving up after ${this.maxRetries} retries`, pending.body);
+			else console.error(`Queue ${this.name}: giving up after ${this.maxRetries} retries`, describeJob(pending.body));
 		}
 	}
 

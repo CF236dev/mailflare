@@ -6,7 +6,7 @@ import { buildSnippet, parseRawMime } from "@/lib/email/parse";
 import { getAuthorizedSenderAddress } from "@/lib/email/sender";
 import { joinEmailAddressList } from "@/lib/email/address";
 import { resolveThreadId } from "@/lib/email/threading";
-import { storeMessageAttachments } from "@/lib/email/attachments";
+import { MAX_ATTACHMENT_COUNT, MAX_TOTAL_ATTACHMENT_SIZE, storeMessageAttachments } from "@/lib/email/attachments";
 import { deleteMessageWithObjects } from "@/lib/email/message-cleanup";
 import { LIMITS, KEYWORD_FLAGGED, KEYWORD_SEEN } from "./constants";
 import { JmapError, invalidArguments } from "./errors";
@@ -16,9 +16,10 @@ import { importFlags, parseReceivedAt, resolveDraftsMailbox } from "./email-impo
 import { filterToSql, mailboxRefCondition, sortToSql } from "./email-query";
 import { getEmailState } from "./state";
 import { listAccessibleMailboxIdSet, listJmapMailboxes } from "./access";
-import { deleteUpload, readUpload, storeRawDraftMime } from "./blobs";
+import { deleteUpload, readBlob, readUpload, storeRawDraftMime } from "./blobs";
 import type { Comparator, EmailAddressObject, Filter, JmapContext, JmapMethodHandler, JmapSetError, MailboxRef } from "./types";
 import type { AttachmentContent } from "@/lib/email/attachment-types";
+import { describeErrorForLog, publicErrorMessage } from "@/lib/email/safe-error";
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -234,6 +235,26 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 	const html = partText(value.htmlBody);
 	const references = Array.isArray(value.references) ? (value.references as string[]).join(" ") : null;
 
+	// A cited blob that cannot be read fails the draft: skipping it would let the message go out without its attachment.
+	const uploads: AttachmentContent[] = [];
+	const notFound: string[] = [];
+	const parts = (value.attachments as Array<{ blobId?: string; name?: string; type?: string; disposition?: string; cid?: string }> | undefined) ?? [];
+	// Limits are checked while reading, so a long list of blobs is never held in memory at once.
+	if (parts.length > MAX_ATTACHMENT_COUNT) return { error: { type: "tooLarge", description: `A message can include at most ${MAX_ATTACHMENT_COUNT} attachments` } };
+	let totalSize = 0;
+	for (const part of parts) {
+		const blob = part.blobId ? await readBlob(ctx, part.blobId) : null;
+		if (!blob) {
+			notFound.push(String(part.blobId ?? ""));
+			continue;
+		}
+		totalSize += blob.size;
+		if (totalSize > MAX_TOTAL_ATTACHMENT_SIZE) return { error: { type: "tooLarge", description: "Attachments exceed the 25 MB total limit" } };
+		const content = blob.body instanceof ArrayBuffer ? blob.body : await new Response(blob.body).arrayBuffer();
+		uploads.push({ filename: part.name ?? blob.name ?? "attachment", type: part.type ?? blob.type, content, disposition: part.disposition === "inline" ? ("inline" as const) : ("attachment" as const), contentId: part.cid ?? null });
+	}
+	if (notFound.length) return { error: { type: "blobNotFound", notFound, description: "An attachment is no longer available. Upload it again" } };
+
 	const id = await insertDraft(ctx, {
 		mailboxId: sender.mailboxId,
 		fromAddr: sender.fromAddr,
@@ -247,20 +268,12 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 		references,
 	});
 
-	const uploads: AttachmentContent[] = [];
-	for (const part of (value.attachments as Array<{ blobId?: string; name?: string; type?: string; disposition?: string; cid?: string }> | undefined) ?? []) {
-		const blob = part.blobId ? decodeBlobId(part.blobId) : null;
-		if (!blob || blob.kind !== "up") continue;
-		const upload = await readUpload(ctx, blob.id);
-		if (!upload) continue;
-		uploads.push({ filename: part.name ?? upload.name ?? "attachment", type: part.type ?? upload.type, content: upload.content, disposition: part.disposition === "inline" ? ("inline" as const) : ("attachment" as const), contentId: part.cid ?? null });
-	}
 	if (uploads.length) {
 		try {
 			await storeMessageAttachments(ctx.env, id, uploads);
 		} catch (error) {
 			await ctx.db.delete(messages).where(eq(messages.id, id));
-			return { error: { type: "tooLarge", description: error instanceof Error ? error.message : "Attachments rejected" } };
+			return { error: { type: "tooLarge", description: publicErrorMessage(error, "Attachments rejected") } };
 		}
 	}
 	return { id };
@@ -411,9 +424,9 @@ async function importEmail(ctx: JmapContext, value: Record<string, unknown>, wri
 		try {
 			await deleteMessageWithObjects(ctx.env, ctx.db, id, rawR2Key);
 		} catch (cleanupError) {
-			console.error(`Failed to clean up rejected Email/import draft ${id}`, cleanupError);
+			console.error(`Failed to clean up rejected Email/import draft ${id}`, describeErrorForLog(cleanupError));
 		}
-		return { error: { type: "tooLarge", description: error instanceof Error ? error.message : "Attachments rejected" } };
+		return { error: { type: "tooLarge", description: publicErrorMessage(error, "Attachments rejected") } };
 	}
 	// The bytes belong to the message now, so release the upload.
 	try {
@@ -421,7 +434,7 @@ async function importEmail(ctx: JmapContext, value: Record<string, unknown>, wri
 	} catch (error) {
 		// The import is already complete. Failing it here would make a client retry
 		// and create a duplicate draft merely because temporary cleanup failed.
-		console.warn(`Failed to delete claimed JMAP upload ${blob.id}`, error);
+		console.warn(`Failed to delete claimed JMAP upload ${blob.id}`, describeErrorForLog(error));
 	}
 	return { id };
 }

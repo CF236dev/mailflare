@@ -2,9 +2,11 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { getDatabaseConfig, withDatabase } from "@/db/with-database";
 import { withStorage } from "@/lib/storage";
+import { getObjectStorageConfig } from "@/lib/storage/b2-config";
+import { hasCartorioBuckets } from "@/lib/storage/cartorio-buckets";
 import { openFileBucket } from "./file-bucket";
 import { openMailer, type Mailer, type MailerConfig } from "./mailer";
-import { openAssets, openRateLimiter } from "./misc";
+import { jmapRateLimiters, openAssets, openRateLimiter } from "./misc";
 import { openQueue, type InProcessQueue } from "./queue";
 import { RealtimeHubRegistry } from "./realtime";
 import { openSqliteDatabase, type SqliteDatabase } from "./sqlite-database";
@@ -60,12 +62,15 @@ export function createNodeRuntime(): NodeRuntime {
 		LOGIN_RATE_LIMIT: openRateLimiter(20, 60),
 		DEVICE_LOGIN_RATE_LIMIT: openRateLimiter(10, 60),
 		AGENT_RATE_LIMIT: openRateLimiter(120, 60),
+		...jmapRateLimiters(),
 		B2_KEY_ID: optional("B2_KEY_ID"),
 		B2_APPLICATION_KEY: optional("B2_APPLICATION_KEY"),
 		B2_BUCKET: optional("B2_BUCKET"),
 		B2_ENDPOINT: optional("B2_ENDPOINT"),
 		S3_BUCKET: optional("S3_BUCKET"),
 		S3_REGION: optional("S3_REGION") ?? optional("AWS_REGION"),
+		S3_ENDPOINT: optional("S3_ENDPOINT"),
+		S3_CARTORIO_BUCKETS: optional("S3_CARTORIO_BUCKETS"),
 		S3_ACCESS_KEY_ID: optional("S3_ACCESS_KEY_ID") ?? optional("AWS_ACCESS_KEY_ID"),
 		S3_SECRET_ACCESS_KEY: optional("S3_SECRET_ACCESS_KEY") ?? optional("AWS_SECRET_ACCESS_KEY"),
 		CF_TOKEN: optional("CF_TOKEN"),
@@ -78,11 +83,15 @@ export function createNodeRuntime(): NodeRuntime {
 		// Marks the runtime for the few places that must behave differently.
 		MAILFLARE_RUNTIME: "node",
 		APP_URL: optional("APP_URL")?.replace(/\/$/, ""),
+		OUTBOUND_PAYLOAD_RETENTION_DAYS: optional("OUTBOUND_PAYLOAD_RETENTION_DAYS"),
+		WEBHOOK_DELIVERY_RETENTION_DAYS: optional("WEBHOOK_DELIVERY_RETENTION_DAYS"),
 		INBOUND_WEBHOOK_SECRET: optional("INBOUND_WEBHOOK_SECRET"),
+		INBOUND_REQUIRE_SIGNED_HEADERS: optional("INBOUND_REQUIRE_SIGNED_HEADERS"),
 		VAPID_PUBLIC_KEY: optional("VAPID_PUBLIC_KEY"),
 		VAPID_PRIVATE_KEY: optional("VAPID_PRIVATE_KEY"),
 		VAPID_SUBJECT: optional("VAPID_SUBJECT"),
 	} as unknown as CloudflareEnv;
+	if (getObjectStorageConfig(env) && !hasCartorioBuckets(env)) throw new Error("Set S3_CARTORIO_BUCKETS: each Cartório keeps its mail in its own bucket.");
 	const storageEnv = withDatabase(withStorage(env));
 	realtime.bindEnv(storageEnv);
 

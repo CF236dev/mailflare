@@ -2469,5 +2469,13 @@
 	"account.openApps": "打开应用菜单",
 	"account.signOutAccountConfirm": "要退出 {name} ({email}) 吗？您需要重新登录才能使用此账号。",
 	"invite.acceptedLabel": "已接受",
-	"invite.declinedLabel": "已拒绝"
+	"invite.declinedLabel": "已拒绝",
+	"auth.forgot.hint": "请使用您登录时的邮箱。链接将发送到您账户中保存的恢复邮箱。",
+	"update.autoUpdate": "自动更新",
+	"update.autoUpdateFailed": "无法保存自动更新设置",
+	"update.autoUpdateHint": "自动安装新版本和数据库变更。",
+	"update.availableCommits.other": "有 {count} 项新变更可用(最新 {target})。",
+	"update.channel": "更新时机",
+	"update.channelCommit": "有任何新变更时",
+	"update.channelRelease": "有新版本时"
 }

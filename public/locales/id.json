@@ -2469,5 +2469,13 @@
 	"account.openApps": "Buka menu aplikasi",
 	"account.signOutAccountConfirm": "Keluar dari {name} ({email})? Anda harus masuk lagi untuk menggunakan akun ini.",
 	"invite.acceptedLabel": "Diterima",
-	"invite.declinedLabel": "Ditolak"
+	"invite.declinedLabel": "Ditolak",
+	"auth.forgot.hint": "Gunakan email yang Anda pakai untuk masuk. Tautan dikirim ke email pemulihan yang tersimpan di akun Anda.",
+	"update.autoUpdate": "Perbarui otomatis",
+	"update.autoUpdateFailed": "Tidak dapat menyimpan setelan pembaruan otomatis",
+	"update.autoUpdateHint": "Memasang rilis baru dan perubahan basis data secara otomatis.",
+	"update.availableCommits.other": "{count} perubahan baru tersedia (terbaru {target}).",
+	"update.channel": "Perbarui saat ada",
+	"update.channelCommit": "Perubahan baru apa pun",
+	"update.channelRelease": "Versi baru"
 }

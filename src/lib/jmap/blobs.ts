@@ -3,21 +3,32 @@ import { messageAttachments, messages } from "@/db/schema";
 import { newId } from "@/lib/ids";
 import { LIMITS } from "./constants";
 import { decodeBlobId, uploadBlobId } from "./ids";
-import { listAccessibleMailboxIdSet } from "./access";
+import { messageHostname } from "@/lib/email/attachments";
+import { hasCartorioBuckets, mailObjectKey, parseCartorioBuckets } from "@/lib/storage/cartorio-buckets";
+import { listAccessibleMailboxIdSet, listJmapMailboxes } from "./access";
 import type { JmapContext } from "./types";
 
 const UPLOAD_PREFIX = "jmap-uploads";
 
 /** Uploads are namespaced by user, so only the account that stored one can read it. */
-function uploadKey(ctx: JmapContext, uploadId: string): string {
-	return `${UPLOAD_PREFIX}/${ctx.auth.userId}/${uploadId}`;
+async function uploadKey(ctx: JmapContext, uploadId: string): Promise<string> {
+	return mailObjectKey(ctx.env, await uploadHostname(ctx), `${UPLOAD_PREFIX}/${ctx.auth.userId}/${uploadId}`);
+}
+
+/** An upload names no mailbox, so the key must reach the mailboxes of one Cartório only. */
+async function uploadHostname(ctx: JmapContext): Promise<string | null> {
+	if (!hasCartorioBuckets(ctx.env)) return null;
+	const byDomain = parseCartorioBuckets(ctx.env);
+	const hostnames = (await listJmapMailboxes(ctx)).map((row) => row.hostname).sort();
+	if (new Set(hostnames.map((hostname) => byDomain.get(hostname))).size !== 1) throw new Error("This key does not belong to a single Cartório.");
+	return hostnames[0]!;
 }
 
 /** Client uploads live in R2 under the user until a draft claims them. */
 export async function storeUpload(ctx: JmapContext, body: ArrayBuffer, type: string, name: string | null) {
 	if (body.byteLength > LIMITS.maxSizeUpload) return null;
 	const id = newId("upl");
-	await ctx.env.BUCKET.put(uploadKey(ctx, id), body, {
+	await ctx.env.BUCKET.put(await uploadKey(ctx, id), body, {
 		httpMetadata: { contentType: type },
 		customMetadata: { userId: ctx.auth.userId, ...(name ? { name } : {}) },
 	});
@@ -25,14 +36,14 @@ export async function storeUpload(ctx: JmapContext, body: ArrayBuffer, type: str
 }
 
 export async function readUpload(ctx: JmapContext, uploadId: string) {
-	const object = await ctx.env.BUCKET.get(uploadKey(ctx, uploadId));
+	const object = await ctx.env.BUCKET.get(await uploadKey(ctx, uploadId));
 	if (!object) return null;
 	return { content: await object.arrayBuffer(), type: object.httpMetadata?.contentType ?? "application/octet-stream", name: object.customMetadata?.name ?? null };
 }
 
 /** Drop an upload once a message owns its bytes. */
 export async function deleteUpload(ctx: JmapContext, uploadId: string): Promise<void> {
-	await ctx.env.BUCKET.delete(uploadKey(ctx, uploadId));
+	await ctx.env.BUCKET.delete(await uploadKey(ctx, uploadId));
 }
 
 /**
@@ -41,7 +52,7 @@ export async function deleteUpload(ctx: JmapContext, uploadId: string): Promise<
  * back instead of the rebuilt minimal message.
  */
 export async function storeRawDraftMime(ctx: JmapContext, messageId: string, raw: ArrayBuffer): Promise<string> {
-	const key = `drafts/${messageId}.eml`;
+	const key = mailObjectKey(ctx.env, await messageHostname(ctx.env, messageId), `drafts/${messageId}.eml`);
 	await ctx.env.BUCKET.put(key, raw, {
 		httpMetadata: { contentType: "message/rfc822" },
 		customMetadata: { userId: ctx.auth.userId, messageId },

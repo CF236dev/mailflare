@@ -33,6 +33,11 @@ export type JmapContext = {
 	/** Client-assigned creation ids resolved so far in this request. */
 	createdIds: Record<string, JmapId>;
 	/**
+	 * Resend key the caller supplied for this request (X-Mailflare-Resend-Key).
+	 * Used only by EmailSubmission/set, never stored and never logged.
+	 */
+	resendKey?: string;
+	/**
 	 * Lookups shared by the read-only calls of one request. `null` while a
 	 * write runs, since it reads the state before and after its change.
 	 */

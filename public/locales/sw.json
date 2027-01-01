@@ -2487,5 +2487,14 @@
 	"account.openApps": "Fungua menyu ya programu",
 	"account.signOutAccountConfirm": "Ondoka kwenye {name} ({email})? Utahitaji kuingia tena ili utumie akaunti hii.",
 	"invite.acceptedLabel": "Imekubaliwa",
-	"invite.declinedLabel": "Imekataliwa"
+	"invite.declinedLabel": "Imekataliwa",
+	"auth.forgot.hint": "Tumia barua pepe unayoingia nayo. Kiungo hutumwa kwa barua pepe ya urejeshaji iliyohifadhiwa kwenye akaunti yako.",
+	"update.autoUpdate": "Sasisha kiotomatiki",
+	"update.autoUpdateFailed": "Imeshindwa kuhifadhi mpangilio wa kusasisha kiotomatiki",
+	"update.autoUpdateHint": "Husakinisha matoleo mapya na mabadiliko ya hifadhidata chenyewe.",
+	"update.availableCommits.one": "Badiliko jipya {count} linapatikana (la hivi punde {target}).",
+	"update.availableCommits.other": "Mabadiliko mapya {count} yanapatikana (la hivi punde {target}).",
+	"update.channel": "Sasisha kunapokuwa na",
+	"update.channelCommit": "Badiliko lolote jipya",
+	"update.channelRelease": "Toleo jipya"
 }

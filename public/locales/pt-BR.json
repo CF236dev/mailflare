@@ -2502,5 +2502,14 @@
 	"account.openApps": "Abrir menu de apps",
 	"account.signOutAccountConfirm": "Sair de {name} ({email})? Você precisará entrar novamente para usar esta conta.",
 	"invite.acceptedLabel": "Aceito",
-	"invite.declinedLabel": "Recusado"
+	"invite.declinedLabel": "Recusado",
+	"auth.forgot.hint": "Use o e-mail com que você entra. O link vai para o e-mail de recuperação salvo na sua conta.",
+	"update.autoUpdate": "Atualizar automaticamente",
+	"update.autoUpdateFailed": "Não foi possível salvar a atualização automática",
+	"update.autoUpdateHint": "Instala novas versões e mudanças no banco sozinho.",
+	"update.channel": "Atualizar quando houver",
+	"update.channelCommit": "Qualquer mudança nova",
+	"update.channelRelease": "Uma versão nova",
+	"update.availableCommits.one": "{count} mudança nova disponível (última {target}).",
+	"update.availableCommits.other": "{count} mudanças novas disponíveis (última {target})."
 }

@@ -8,6 +8,7 @@ import { listJmapMailboxes, listSendableAddresses } from "./access";
 import { getEmailState } from "./state";
 import { JmapError } from "./errors";
 import type { JmapContext, JmapMethodHandler } from "./types";
+import { describeErrorForLog, publicErrorMessage } from "@/lib/email/safe-error";
 
 /** One Identity per address the account may send from. */
 export async function buildIdentities(ctx: JmapContext) {
@@ -100,13 +101,15 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 				mailboxId: identity.mailboxId,
 				attachments,
 				publicOrigin: ctx.origin,
-			});
+			}, ctx.resendKey ? { resendKey: ctx.resendKey } : undefined);
 			try {
 				await deleteMessageWithObjects(ctx.env, ctx.db, draft.id, draft.rawR2Key);
 			} catch (error) {
 				// Sending is irreversible, so cleanup failure must not invite a retry
 				// that could deliver the same message twice.
-				console.error(`Failed to clean up submitted draft ${draft.id}`, error);
+				console.error(`Failed to clean up submitted draft ${draft.id}`, describeErrorForLog(error));
+				// A database role without DELETE keeps the row; out of Drafts it cannot be submitted again.
+				await ctx.db.update(messages).set({ status: "trash" }).where(eq(messages.id, draft.id)).catch((cause) => console.error(`Failed to file submitted draft ${draft.id}`, describeErrorForLog(cause)));
 			}
 			destroyedEmails.push(draft.id);
 			ctx.createdIds[creationId] = result.messageId;
@@ -123,7 +126,7 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 				mdnBlobIds: [],
 			};
 		} catch (error) {
-			notCreated[creationId] = { type: "forbidden", description: error instanceof Error ? error.message : "Send failed" };
+			notCreated[creationId] = { type: "forbidden", description: publicErrorMessage(error) };
 		}
 	}
 

@@ -2487,5 +2487,14 @@
 	"account.openApps": "యాప్‌ల మెనూ తెరవండి",
 	"account.signOutAccountConfirm": "{name} ({email}) సైన్ అవుట్ చేయాలా? ఈ ఖాతాను ఉపయోగించడానికి మీరు మళ్లీ సైన్ ఇన్ చేయాలి.",
 	"invite.acceptedLabel": "అంగీకరించబడింది",
-	"invite.declinedLabel": "తిరస్కరించబడింది"
+	"invite.declinedLabel": "తిరస్కరించబడింది",
+	"auth.forgot.hint": "మీరు సైన్ ఇన్ చేసే ఇమెయిల్‌ను ఉపయోగించండి. లింక్ మీ ఖాతాలో సేవ్ చేసిన రికవరీ ఇమెయిల్‌కు పంపబడుతుంది.",
+	"update.autoUpdate": "స్వయంచాలకంగా అప్‌డేట్ చేయి",
+	"update.autoUpdateFailed": "ఆటో-అప్‌డేట్ సెట్టింగ్‌ను సేవ్ చేయడం సాధ్యపడలేదు",
+	"update.autoUpdateHint": "కొత్త విడుదలలు మరియు డేటాబేస్ మార్పులను దానంతట అదే ఇన్‌స్టాల్ చేస్తుంది.",
+	"update.availableCommits.one": "{count} కొత్త మార్పు అందుబాటులో ఉంది (తాజాది {target}).",
+	"update.availableCommits.other": "{count} కొత్త మార్పులు అందుబాటులో ఉన్నాయి (తాజాది {target}).",
+	"update.channel": "అప్‌డేట్ చేయి ఉన్నప్పుడు",
+	"update.channelCommit": "ఏదైనా కొత్త మార్పు",
+	"update.channelRelease": "కొత్త వెర్షన్"
 }

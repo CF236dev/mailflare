@@ -132,7 +132,7 @@ async function importMessageToMailbox(
 		userId: input.userId,
 		address: placement.direction === "outbound" ? toAddr : fromAddr,
 		source: placement.direction === "outbound" ? "outbound" : "inbound",
-	}).catch((error) => console.error("Import contact update failed", input.filename, describeImportError(error)));
+	}).catch((error) => console.error("Import contact update failed", messageId, describeImportError(error)));
 
 	return true;
 }

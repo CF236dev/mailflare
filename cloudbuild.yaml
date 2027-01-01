@@ -1,0 +1,79 @@
+# Publicação do mailflare no ntask-prod-cf236: constrói a imagem do Dockerfile e publica o serviço Cloud Run.
+#
+# O mailflare é a estrutura por baixo do MailCart. Ele só responde a /jmap/*, /.well-known/jmap, /api/health e às entregas
+# assinadas em /api/inbound (server/runtime/served-paths.ts). Não tem tela nem login.
+#
+# Este arquivo não cria tabela, não muda DNS, não cria caixa e não envia e-mail. A partida do serviço não aplica migração:
+# o papel mailflare_app não tem DDL, e com migração pendente o serviço não sobe.
+#
+# Antes do primeiro build (nTask-infra): schema ntask_mailflare e papel mailflare_app, valor dos segredos ntask-mailflare-prod-*,
+# bucket do sistema e as substituições _CARTORIO_BUCKETS e _APP_URL no gatilho.
+#
+# Uma instância só, sempre ligada: a fila e o agendador vivem no processo.
+# SMTP_INBOUND_PORT=0: o Cloud Run não recebe na porta 25. O recebimento entra por /api/inbound.
+substitutions:
+  _REGION: us-central1
+  _SERVICE: mailflare-backend
+  _REPOSITORY: ntask-images
+  _IMAGE: mailflare
+  _CLOUDSQL_INSTANCE: ntask-prod-cf236:us-central1:ntask-prod-cf236
+  _VPC_CONNECTOR: backend-connector
+  _SYSTEM_BUCKET: ntask-mailflare-prod-sistema
+  # Preenchidas no gatilho, que fica num repositório privado: {"ntask-cartorio-<organization_id>":["dominio"]} e o endereço público.
+  _CARTORIO_BUCKETS: ""
+  _APP_URL: ""
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 2400s
+
+steps:
+  - id: confere
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    env:
+      - CARTORIO_BUCKETS=${_CARTORIO_BUCKETS}
+      - APP_URL=${_APP_URL}
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        test "$PROJECT_ID" = "ntask-prod-cf236" || { echo "projeto errado"; exit 1; }
+        [ -n "$$CARTORIO_BUCKETS" ] || { echo "falta _CARTORIO_BUCKETS no gatilho"; exit 1; }
+        printf '%s' "$$CARTORIO_BUCKETS" | python3 -c 'import json,sys; m=json.load(sys.stdin); assert m and all(k.startswith("ntask-cartorio-") and v for k, v in m.items())' || { echo "_CARTORIO_BUCKETS não é o JSON esperado"; exit 1; }
+        case "$$APP_URL" in https://*) ;; *) echo "falta _APP_URL em https no gatilho"; exit 1;; esac
+
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE}:$COMMIT_SHA", "."]
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE}:$COMMIT_SHA"]
+
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE}:$COMMIT_SHA
+      - --region=${_REGION}
+      - --platform=managed
+      # A entrada é pública porque quem confere é o mailflare: chave JMAP por caixa e assinatura em /api/inbound.
+      - --allow-unauthenticated
+      - --port=3000
+      - --min-instances=1
+      - --max-instances=1
+      - --no-cpu-throttling
+      - --cpu=1
+      - --memory=1Gi
+      - --timeout=300
+      - --service-account=sa-mailflare-runtime-prod@$PROJECT_ID.iam.gserviceaccount.com
+      - --add-cloudsql-instances=${_CLOUDSQL_INSTANCE}
+      - --vpc-connector=${_VPC_CONNECTOR}
+      - --vpc-egress=private-ranges-only
+      - "--set-env-vars=^##^APP_URL=${_APP_URL}##TRUST_PROXY=1##DATA_DIR=/tmp/mailflare##SMTP_INBOUND_PORT=0##MAILFLARE_DB_DIALECT=postgres##INBOUND_REQUIRE_SIGNED_HEADERS=1##S3_ENDPOINT=storage.googleapis.com##S3_REGION=auto##S3_BUCKET=${_SYSTEM_BUCKET}##S3_CARTORIO_BUCKETS=${_CARTORIO_BUCKETS}"
+      - "--set-secrets=DATABASE_URL=ntask-mailflare-prod-database-url:latest,S3_ACCESS_KEY_ID=ntask-mailflare-prod-s3-access-key-id:latest,S3_SECRET_ACCESS_KEY=ntask-mailflare-prod-s3-secret-access-key:latest,INBOUND_WEBHOOK_SECRET=ntask-mailflare-prod-inbound-webhook-secret:latest"

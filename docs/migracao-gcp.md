@@ -121,7 +121,16 @@ Vale para o que chega, os anexos, os rascunhos e os envios de arquivo pelo JMAP.
 
 - O servidor não sobe com `S3_*` e sem `S3_CARTORIO_BUCKETS`. Também não sobe com o JSON errado, com um domínio em dois buckets ou com o bucket do sistema na lista.
 - E-mail de domínio sem bucket é recusado com erro temporário e não vai para outro bucket. `mailbox-create` recusa o domínio antes de gravar. Dê ao job o mesmo `S3_CARTORIO_BUCKETS` do servidor.
-- O domínio fica no começo do nome do objeto (`d/<domínio>/...`). Trocar o bucket de um domínio não move o que já foi gravado.
+- O objeto fica em `mailflare/d/<domínio>/...`, o único prefixo que a conta de serviço alcança no bucket do Cartório. Trocar o bucket de um domínio não move o que já foi gravado.
 - O backup em JSON do mailflare junta todos os Cartórios num arquivo, por isso é recusado neste modo. O backup é o do Cloud SQL.
 - Cartório novo: crie o bucket, acrescente a linha no JSON, publique a revisão e só então rode `mailbox-create`.
 - Não medi num bucket real do GCS.
+
+## Publicação no Cloud Run
+
+`cloudbuild.yaml` constrói a imagem e publica o serviço `mailflare-backend`, com uma instância sempre ligada. Ele não cria tabela, caixa nem DNS. O gatilho, na nTask-infra, nasce desarmado.
+
+- `DATABASE_URL` pelo soquete do Cloud SQL precisa de um host no endereço, ou a URL é inválida: `postgres://mailflare_app:<senha>@localhost/ntask-sql-prod?host=/cloudsql/<instância>&options=-c%20search_path%3Dntask_mailflare`.
+- A conta de serviço cria e lê em `mailflare/` no bucket do Cartório. Ela não apaga e não substitui objeto. O mesmo e-mail entregue de novo é aceito sem gravar outra vez, e o pedido de apagar deixa o objeto onde está.
+- A recuperação do que a fila perdeu num reinício precisa listar `mailflare/`. A condição por prefixo nega a listagem, por isso o bucket do Cartório tem a pasta gerenciada `mailflare/` com leitura para esta conta (nTask-infra).
+- Recebimento sem máquina própria: o Worker de `deploy/cloudflare-email-relay` entrega em `/api/inbound` assinado, para um domínio ou subdomínio com o DNS na Cloudflare. Trocar o MX de um domínio em uso tira o e-mail do provedor atual. Teste num subdomínio.

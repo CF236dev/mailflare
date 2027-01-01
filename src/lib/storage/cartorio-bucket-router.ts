@@ -1,12 +1,12 @@
 import { openB2Bucket } from "@/lib/storage/b2-bucket";
 import type { B2Config } from "@/lib/storage/b2-types";
-import { domainOfMailKey } from "@/lib/storage/cartorio-buckets";
+import { domainOfMailKey, isDenied } from "@/lib/storage/cartorio-buckets";
 
 /** What the shared bucket may hold: nothing here comes from a message or a person. */
 const SYSTEM_PREFIXES = ["config/", "healthcheck/", "relay-seen/", "sns-seen/"];
 
 /**
- * `env.BUCKET` with one bucket per Cartório. The domain at the start of the key picks the
+ * `env.BUCKET` with one bucket per Cartório. The domain in the key picks the
  * bucket. A key without a domain is accepted only for the system objects above; anything
  * else, such as a database backup with every Cartório in it, is refused.
  */
@@ -36,7 +36,12 @@ export function openCartorioBuckets(config: B2Config, byDomain: Map<string, stri
 				const bucket = bucketFor(key);
 				groups.set(bucket, [...(groups.get(bucket) ?? []), key]);
 			}
-			await Promise.all([...groups].map(([bucket, group]) => bucket.delete(group)));
+			// Nothing is erased from a Cartório bucket: the service account has no permission to, by decision.
+			// The object stays, unreferenced, and the caller goes on.
+			await Promise.all([...groups].map(([bucket, group]) => bucket.delete(group).catch((error) => {
+				if (!isDenied(error)) throw error;
+				console.warn(`Storage kept ${group.length} object(s): no permission to delete`);
+			})));
 		},
 		list: async (options?: R2ListOptions) => bucketFor(options?.prefix ?? "").list(options),
 		createMultipartUpload: async (key: string, options?: R2MultipartOptions) => bucketFor(key).createMultipartUpload(key, options),

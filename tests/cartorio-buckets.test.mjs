@@ -62,6 +62,8 @@ function memoryS3(t) {
 	const buckets = new Map();
 	const outside = [];
 	const down = new Set();
+	const restricted = new Set();
+	const denied = () => new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
 	const realFetch = globalThis.fetch;
 	globalThis.fetch = async (input, init = {}) => {
 		const url = new URL(String(input.url ?? input));
@@ -71,6 +73,12 @@ function memoryS3(t) {
 		const objects = buckets.get(name) ?? buckets.set(name, new Map()).get(name);
 		const key = decodeURIComponent(url.pathname.slice(1));
 		const method = init.method ?? "GET";
+		// What the service account of production may do: create and read under mailflare/, list that prefix, never replace or delete.
+		// Without permission to list, a missing object also answers 403.
+		if (restricted.has(name)) {
+			const allowed = key ? key.startsWith("mailflare/") : (url.searchParams.get("prefix") ?? "").startsWith("mailflare/");
+			if (!allowed || method === "DELETE" || (key && (method === "PUT") === objects.has(key))) return denied();
+		}
 		if (!key) {
 			const found = [...objects].filter(([k]) => k.startsWith(url.searchParams.get("prefix") ?? ""));
 			return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${found.map(([k, o]) => `<Contents><Key>${k}</Key><Size>${o.body.length}</Size><LastModified>${o.at.toISOString()}</LastModified></Contents>`).join("")}</ListBucketResult>`);
@@ -87,7 +95,7 @@ function memoryS3(t) {
 		return new Response(method === "HEAD" ? null : object.body, { headers });
 	};
 	t.after(() => { globalThis.fetch = realFetch; });
-	return { buckets, down, outside, keys: (name) => [...(buckets.get(name)?.keys() ?? [])].sort() };
+	return { buckets, down, restricted, outside, keys: (name) => [...(buckets.get(name)?.keys() ?? [])].sort() };
 }
 
 async function fixture(t, extra = {}) {
@@ -120,7 +128,7 @@ const mime = (to) => new TextEncoder().encode([
 	"--x", "Content-Type: text/plain", "", "corpo", "--x", "Content-Type: application/pdf", 'Content-Disposition: attachment; filename="ato.pdf"', "Content-Transfer-Encoding: base64", "", "JVBERi0=", "--x--", "",
 ].join("\r\n")).buffer;
 const receive = (f, to) => intakeIncomingMail(f.env, { from: "fora@fora.test", to, raw: mime(to), headers: {} }, {});
-const everyKeyBelongsTo = (f, bucket, domain) => assert.ok(f.s3.keys(bucket).every((key) => key.startsWith(`d/${domain}/`)), f.s3.keys(bucket).join());
+const everyKeyBelongsTo = (f, bucket, domain) => assert.ok(f.s3.keys(bucket).every((key) => key.startsWith(`mailflare/d/${domain}/`)), f.s3.keys(bucket).join());
 
 test("o mapa errado é recusado, e o certo aceita vários domínios do mesmo Cartório", () => {
 	const parse = (value) => parseCartorioBuckets({ S3_CARTORIO_BUCKETS: value });
@@ -138,9 +146,11 @@ test("o servidor lê S3_ENDPOINT e não sobe com armazenamento externo sem o map
 	Object.assign(process.env, vars);
 	assert.throws(() => createNodeRuntime(), /Set S3_CARTORIO_BUCKETS/);
 	process.env.S3_CARTORIO_BUCKETS = MAP;
+	process.env.INBOUND_REQUIRE_SIGNED_HEADERS = "1";
 	const { env, database } = createNodeRuntime();
 	t.after(() => database?.db.close());
 	assert.equal(env.S3_ENDPOINT, "storage.test");
+	assert.equal(env.INBOUND_REQUIRE_SIGNED_HEADERS, "1", "sem isto o modo Node aceita entrega assinada no formato antigo, que pode ser repetida");
 });
 
 test("e-mail e anexo de cada Cartório ficam só no bucket dele", async (t) => {
@@ -171,7 +181,7 @@ test("receber e-mail não consulta o gravatar.com sobre quem escreveu", async (t
 
 test("a entrada de e-mail do Workers também escolhe o bucket pelo domínio", async (t) => {
 	const f = await fixture(t);
-	assert.match(await storeRawToR2(f.env, "fora@fora.test", "b@cartorio-b.test", mime("b@cartorio-b.test")), /^d\/cartorio-b\.test\/inbound\//);
+	assert.match(await storeRawToR2(f.env, "fora@fora.test", "b@cartorio-b.test", mime("b@cartorio-b.test")), /^mailflare\/d\/cartorio-b\.test\/inbound\//);
 	assert.equal(f.s3.keys("mail-cartorio-b").length, 1);
 	await assert.rejects(storeRawToR2(f.env, "fora@fora.test", "c@sem-bucket.test", mime("c@sem-bucket.test")), /no bucket/);
 });
@@ -189,7 +199,7 @@ test("objeto sem Cartório só entra no bucket do sistema se for da lista fixa",
 	const f = await fixture(t);
 	await f.env.BUCKET.put("config/signing-secret", "x");
 	assert.deepEqual(f.s3.keys("mail-sistema"), ["config/signing-secret"]);
-	for (const key of ["inbound/x.eml", "attachments/m/a/f", "drafts/x.eml", "jmap-uploads/u/x", "backups/database/x.json", "d/sem-bucket.test/inbound/x", "d//x", "avatars/x"]) {
+	for (const key of ["inbound/x.eml", "attachments/m/a/f", "drafts/x.eml", "jmap-uploads/u/x", "backups/database/x.json", "mailflare/d/sem-bucket.test/inbound/x", "mailflare/d//x", "d/cartorio-a.test/inbound/x", "avatars/x"]) {
 		await assert.rejects(f.env.BUCKET.put(key, "x"), /no Cartório bucket/, key);
 		await assert.rejects(f.env.BUCKET.get(key), /no Cartório bucket/, key);
 	}
@@ -201,7 +211,7 @@ test("arquivo e rascunho pelo JMAP ficam no bucket do Cartório da chave", async
 	const uploaded = await f.jmap("a", "/jmap/upload/user-a", { method: "POST", body: mime("destino@fora.test"), headers: { "content-type": "message/rfc822" } });
 	assert.equal(uploaded.status, 201);
 	const { blobId } = await uploaded.json();
-	assert.match(f.s3.keys("mail-cartorio-a").join(), /^d\/cartorio-a\.test\/jmap-uploads\//);
+	assert.match(f.s3.keys("mail-cartorio-a").join(), /^mailflare\/d\/cartorio-a\.test\/jmap-uploads\//);
 	const read = (actor) => f.jmap(actor, `/jmap/download/user-${actor}/${blobId}/x?type=text/plain`);
 	assert.equal((await read("a")).status, 200);
 	assert.equal((await read("b")).status, 404, "o outro Cartório não acha o arquivo");
@@ -211,7 +221,7 @@ test("arquivo e rascunho pelo JMAP ficam no bucket do Cartório da chave", async
 	const response = await f.jmap("a", "/jmap/api", { method: "POST", body: JSON.stringify({ using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"], methodCalls: [["Email/import", { accountId: "user-a", emails: { e: { blobId: second.blobId, mailboxIds: { "mb-a~drafts": true }, keywords: { $draft: true } } } }, "x"]] }) });
 	const [, result] = (await response.json()).methodResponses[0];
 	assert.ok(result.created?.e?.id, JSON.stringify(result));
-	assert.ok(f.s3.keys("mail-cartorio-a").some((key) => key.startsWith("d/cartorio-a.test/drafts/")));
+	assert.ok(f.s3.keys("mail-cartorio-a").some((key) => key.startsWith("mailflare/d/cartorio-a.test/drafts/")));
 	everyKeyBelongsTo(f, "mail-cartorio-a", "cartorio-a.test");
 	assert.deepEqual([f.s3.keys("mail-cartorio-b"), f.s3.keys("mail-sistema")], [[], []]);
 });
@@ -236,9 +246,25 @@ test("a recuperação e a varredura passam por todos os buckets, mesmo com um fo
 	f.s3.down.clear();
 	assert.deepEqual(await recoverUnprocessedInbound(f.env, later), { recovered: 1, failed: 0, skipped: 0 });
 
-	for (const domain of ["cartorio-a.test", "cartorio-b.test"]) await f.env.BUCKET.put(`d/${domain}/inbound/orfao.eml`, "x");
+	for (const domain of ["cartorio-a.test", "cartorio-b.test"]) await f.env.BUCKET.put(`mailflare/d/${domain}/inbound/orfao.eml`, "x");
 	assert.equal(await sweepOrphanedRawMail(f.env, new Date(Date.now() + 8 * DAY)), 2);
 	assert.ok(![...f.s3.keys("mail-cartorio-a"), ...f.s3.keys("mail-cartorio-b")].some((key) => key.includes("orfao")));
+});
+
+test("com a conta de produção, que só cria e lê em mailflare/, o e-mail entra, repete e é recuperado", async (t) => {
+	const f = await fixture(t);
+	f.s3.restricted.add("mail-cartorio-a");
+	await receive(f, "a@cartorio-a.test");
+	await receive(f, "a@cartorio-a.test");
+	assert.equal(f.queued.length, 2, "o reenvio do mesmo e-mail é aceito, sem devolver erro a quem mandou");
+	await processInboundMessage(f.env, f.queued[0]);
+	await processInboundMessage(f.env, f.queued[1]);
+	assert.equal(f.sql.prepare("SELECT count(*) AS n FROM messages").get().n, 1, "e não vira duas mensagens");
+	assert.deepEqual(await recoverUnprocessedInbound(f.env, new Date(Date.now() + DAY)), { recovered: 0, failed: 0, skipped: 0 });
+	const [key] = f.s3.keys("mail-cartorio-a");
+	await f.env.BUCKET.delete(key);
+	assert.ok(f.s3.keys("mail-cartorio-a").includes(key), "apagar não tem efeito nem derruba quem chamou");
+	await assert.rejects(f.env.BUCKET.put(key, "outro conteúdo"), "trocar o conteúdo segue recusado");
 });
 
 test("mailbox-create recusa o domínio sem bucket antes de tocar no banco", () => {

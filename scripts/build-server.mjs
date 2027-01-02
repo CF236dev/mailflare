@@ -1,10 +1,10 @@
 import { build } from "esbuild";
 
-// Bundle the self-hosted entrypoint (server/index.ts), the mailbox command and the app modules it
+// Bundle the self-hosted entrypoint (server/index.ts), the SMTP relay, the mailbox command and the app modules it
 // pulls in. Next, native modules and network libraries stay external and are
 // resolved from node_modules at runtime.
 await build({
-	entryPoints: { server: "server/index.ts", "mailbox-create": "scripts/mailbox-create.ts" },
+	entryPoints: { server: "server/index.ts", "mailbox-create": "scripts/mailbox-create.ts", "smtp-relay": "server/smtp-relay.ts" },
 	outdir: "dist",
 	outExtension: { ".js": ".mjs" },
 	bundle: true,

@@ -7,7 +7,7 @@ import { inboundAttachmentLimitReasonFromRaw } from "@/lib/email/inbound-attachm
 export const dynamic = "force-dynamic";
 
 /**
- * Inbound mail from the Cloudflare email relay Worker (deploy/cloudflare-email-relay).
+ * Inbound mail from a relay: the Cloudflare Worker (deploy/cloudflare-email-relay) or the SMTP relay (server/smtp-relay.ts).
  * The body is the raw RFC 5322 message; envelope addresses travel in headers and
  * the request is HMAC-signed with INBOUND_WEBHOOK_SECRET. The response tells the
  * relay whether to reject or forward, since only it can act on the live message.
@@ -19,14 +19,16 @@ export async function POST(request: Request) {
 
 	const raw = await request.arrayBuffer();
 	if (raw.byteLength > 25 * 1024 * 1024) return NextResponse.json({ error: "Message exceeds the 25 MiB receiving limit" }, { status: 413 });
-	const from = request.headers.get("x-mailflare-from") ?? "";
+	// A bounce has an empty envelope sender, so an empty header is valid and a missing one is not.
+	const sender = request.headers.get("x-mailflare-from");
+	const from = sender ?? "";
 	const to = request.headers.get("x-mailflare-to") ?? "";
 	const signature = request.headers.get("x-mailflare-signature") ?? "";
 	const headerMap = request.headers.get("x-mailflare-headers") ?? "{}";
 	const timestamp = request.headers.get("x-mailflare-timestamp");
 	// Relays that send a timestamp sign the header map too and cannot be replayed; older relays only
 	// sign the body, which stays accepted unless INBOUND_REQUIRE_SIGNED_HEADERS is set.
-	const valid = !from || !to
+	const valid = sender === null || !to
 		? false
 		: timestamp
 			? await verifyInboundSignatureV2(secret, signature, raw, from, to, headerMap, timestamp)

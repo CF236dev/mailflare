@@ -134,3 +134,13 @@ Vale para o que chega, os anexos, os rascunhos e os envios de arquivo pelo JMAP.
 - A conta de serviço cria e lê em `mailflare/` no bucket do Cartório. Ela não apaga e não substitui objeto. O mesmo e-mail entregue de novo é aceito sem gravar outra vez, e o pedido de apagar deixa o objeto onde está.
 - A recuperação do que a fila perdeu num reinício precisa listar `mailflare/`. A condição por prefixo nega a listagem, por isso o bucket do Cartório tem a pasta gerenciada `mailflare/` com leitura para esta conta (nTask-infra).
 - Recebimento sem máquina própria: o Worker de `deploy/cloudflare-email-relay` entrega em `/api/inbound` assinado, para um domínio ou subdomínio com o DNS na Cloudflare. Trocar o MX de um domínio em uso tira o e-mail do provedor atual. Teste num subdomínio.
+
+## Entrada de e-mail pela porta 25
+
+O Cloud Run não recebe na porta 25. `node dist/smtp-relay.mjs`, da mesma imagem, roda numa máquina pequena e entrega cada e-mail em `/api/inbound`, assinado. Ela não tem banco, bucket nem credencial de caixa.
+
+- Variáveis: `RELAY_URL` (https), `INBOUND_WEBHOOK_SECRET`, `RELAY_DOMAINS` (lista com vírgula), `MAIL_HOSTNAME`, `SMTP_TLS_KEY` e `SMTP_TLS_CERT`.
+- O remetente só recebe a confirmação depois que o servidor guardou o e-mail. Qualquer falha responde 451, e ele tenta de novo.
+- SPF, DKIM e DMARC são conferidos ali, onde o IP de quem envia é conhecido. Domínio fora de `RELAY_DOMAINS` é recusado antes da mensagem.
+- Encaminhar para outro endereço não funciona por essa entrada. O e-mail fica na caixa.
+- Falta o Terraform da máquina (IP fixo, regra da porta 25) e o DNS do domínio de teste. Cada um pede o sim do Valdiram.

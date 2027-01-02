@@ -15,6 +15,7 @@ import { isServedPath } from "./runtime/served-paths";
 import { installSafeConsole } from "./runtime/safe-console";
 import { startScheduler } from "./runtime/scheduler";
 import { startSmtpListener } from "./runtime/smtp";
+import { localSmtpBackend } from "./runtime/smtp-local";
 
 /**
  * The self-hosted entrypoint: one Node process serving the Next app, the
@@ -87,7 +88,7 @@ async function main() {
 
 	const smtpPort = Number(process.env.SMTP_INBOUND_PORT ?? 25);
 	if (smtpPort > 0) {
-		startSmtpListener(env, runtime.mailer, {
+		startSmtpListener(localSmtpBackend(env, runtime.mailer), {
 			port: smtpPort,
 			host: process.env.SMTP_INBOUND_HOST,
 			maxSize: Number(process.env.SMTP_MAX_SIZE ?? 36 * 1024 * 1024),

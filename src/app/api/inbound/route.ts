@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/cloudflare";
+import { getDb } from "@/db";
 import { intakeIncomingMail } from "@/lib/email/intake";
+import { senderHeaders } from "@/lib/email/raw-headers";
+import { resolveInboundAddress } from "@/lib/email/routing";
+import { parseInboundTrace, signedHeaders } from "@/lib/email/inbound-trace";
 import { verifyInboundSignature, verifyInboundSignatureV2 } from "@/lib/email/intake-signature";
 import { inboundAttachmentLimitReasonFromRaw } from "@/lib/email/inbound-attachments";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Inbound mail from the Cloudflare email relay Worker (deploy/cloudflare-email-relay).
+ * Inbound mail from the Cloudflare email relay Worker (deploy/cloudflare-email-relay) or from
+ * our own SMTP receiver (server/smtp-relay.ts), which also sends a signed trace.
  * The body is the raw RFC 5322 message; envelope addresses travel in headers and
  * the request is HMAC-signed with INBOUND_WEBHOOK_SECRET. The response tells the
  * relay whether to reject or forward, since only it can act on the live message.
@@ -26,11 +31,14 @@ export async function POST(request: Request) {
 	const timestamp = request.headers.get("x-mailflare-timestamp");
 	// Relays that send a timestamp sign the header map too and cannot be replayed; older relays only
 	// sign the body, which stays accepted unless INBOUND_REQUIRE_SIGNED_HEADERS is set.
-	const valid = !from || !to
+	// Only the SMTP receiver sends the trace. It is part of what is signed, so it cannot be added, changed or removed.
+	const trace = request.headers.get("x-mailflare-trace");
+	// A bounce has an empty envelope sender. Only the receiver forwards those.
+	const valid = (!from && trace === null) || !to
 		? false
 		: timestamp
-			? await verifyInboundSignatureV2(secret, signature, raw, from, to, headerMap, timestamp)
-			: env.INBOUND_REQUIRE_SIGNED_HEADERS !== "1" && await verifyInboundSignature(secret, signature, raw, from, to);
+			? await verifyInboundSignatureV2(secret, signature, raw, from, to, signedHeaders(headerMap, trace), timestamp)
+			: trace === null && env.INBOUND_REQUIRE_SIGNED_HEADERS !== "1" && await verifyInboundSignature(secret, signature, raw, from, to);
 	if (!valid) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
 	if (timestamp) {
 		const seenKey = `relay-seen/${signature}`;
@@ -45,6 +53,13 @@ export async function POST(request: Request) {
 		headers = JSON.parse(headerMap) as Record<string, string>;
 	} catch {
 		// The header map is advisory; the raw message is authoritative.
+	}
+
+	if (trace !== null) {
+		// The receiver is a mail server: an unknown address is refused while the sender is still connected.
+		if (!(await resolveInboundAddress(getDb(env), to, from))) return NextResponse.json({ action: "reject", reason: "Address not found" });
+		// It cannot send mail, so nothing is reported as forwarded and the message is kept.
+		return NextResponse.json(await intakeIncomingMail(env, { from, to, raw, headers: senderHeaders(new Uint8Array(raw)), ...parseInboundTrace(trace) }, { forward: async () => false }));
 	}
 
 	let forwardTo: string | null = null;

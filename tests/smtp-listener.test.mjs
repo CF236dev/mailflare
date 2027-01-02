@@ -17,7 +17,7 @@ const outDir = mkdtempSync(join(root, "tests", ".tmp-smtp-"));
 after(() => rmSync(outDir, { recursive: true, force: true }));
 
 await build({
-	entryPoints: { smtp: join(root, "server/runtime/smtp.ts"), database: join(root, "server/runtime/sqlite-database.ts"), migrate: join(root, "server/runtime/migrate.ts") },
+	entryPoints: { smtp: join(root, "server/runtime/smtp.ts"), local: join(root, "server/runtime/smtp-local.ts"), database: join(root, "server/runtime/sqlite-database.ts"), migrate: join(root, "server/runtime/migrate.ts") },
 	outdir: outDir,
 	outExtension: { ".js": ".mjs" },
 	bundle: true,
@@ -31,6 +31,7 @@ await build({
 });
 const load = (name) => import(pathToFileURL(join(outDir, `${name}.mjs`)).href);
 const { startSmtpListener } = await load("smtp");
+const { localSmtpBackend } = await load("local");
 const { SqliteDatabase } = await load("database");
 const { applyMigrations } = await load("migrate");
 
@@ -59,7 +60,7 @@ async function fixture(t) {
 	const queued = [];
 	const stored = [];
 	const env = { DB: database, INBOUND_WEBHOOK_SECRET: "ficticio", BUCKET: { put: async (key) => void stored.push(key) }, INBOUND_QUEUE: { send: async (body) => void queued.push(body) } };
-	const server = startSmtpListener(env, { sendRaw: async () => false }, { port: 0, host: "127.0.0.1", maxSize: 20_000, hostname: "mx.cartorio-a.test", tls: null });
+	const server = startSmtpListener(localSmtpBackend(env, { sendRaw: async () => false }), { port: 0, host: "127.0.0.1", maxSize: 20_000, hostname: "mx.cartorio-a.test", tls: null });
 	await once(server.server, "listening");
 	t.after(() => new Promise((done) => server.close(done)));
 	const send = (message, dkim) => nodemailer.createTransport({ host: "127.0.0.1", port: server.server.address().port, secure: false, ignoreTLS: true, name: "fora.test", ...(dkim ? { dkim } : {}) })

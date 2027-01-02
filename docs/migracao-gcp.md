@@ -133,5 +133,26 @@ Vale para o que chega, os anexos, os rascunhos e os envios de arquivo pelo JMAP.
 - `DATABASE_URL` pelo soquete do Cloud SQL precisa de um host no endereço, ou a URL é inválida: `postgres://mailflare_app:<senha>@localhost/ntask-sql-prod?host=/cloudsql/<instância>&options=-c%20search_path%3Dntask_mailflare`.
 - A conta de serviço cria e lê em `mailflare/` no bucket do Cartório. Ela não apaga e não substitui objeto. O mesmo e-mail entregue de novo é aceito sem gravar outra vez, e o pedido de apagar deixa o objeto onde está.
 - A recuperação do que a fila perdeu num reinício precisa listar `mailflare/`. A condição por prefixo nega a listagem, por isso o bucket do Cartório tem a pasta gerenciada `mailflare/` com leitura para esta conta (nTask-infra).
+- Primeira caixa e troca de credencial: `bash scripts/gcp/criar-caixa.sh <endereço> [nome] [--revoke-others]` no Cloud Shell. Ele roda `mailbox-create` num Job com a imagem, o banco e os buckets do serviço. A credencial nasce no segredo `ntask-mailflare-prod-mailbox-jmap-key` e não aparece na tela.
 - Recebimento sem máquina própria: o Worker de `deploy/cloudflare-email-relay` entrega em `/api/inbound` assinado, para um domínio ou subdomínio com o DNS na Cloudflare. Trocar o MX de um domínio em uso tira o e-mail do provedor atual. Teste num subdomínio.
 - `deploy-update.yml` saiu: ele trocava a `main` inteira pela do projeto original.
+
+## Recebimento pela porta 25
+
+O Cloud Run não abre a porta 25. `node dist/smtp-relay.mjs`, da mesma imagem, roda numa máquina pequena com IP fixo: recebe o e-mail, confere SPF, DKIM e DMARC e entrega assinado em `/api/inbound`.
+
+| Variável | Valor |
+|---|---|
+| `MAILFLARE_URL` | Endereço https do serviço `mailflare-backend` |
+| `SMTP_RELAY_DOMAINS` | Domínios aceitos, separados por vírgula. Os mesmos do `_CARTORIO_BUCKETS` |
+| `MAIL_HOSTNAME` | Nome que vai no MX, igual ao PTR do IP fixo |
+| `INBOUND_WEBHOOK_SECRET_RESOURCE` | `projects/ntask-prod-cf236/secrets/ntask-mailflare-prod-inbound-webhook-secret/versions/latest`. Lido na partida com a conta da máquina, sem passar por arquivo nem por metadado |
+| `SMTP_INBOUND_PORT` | `2525` por padrão. A máquina publica a 25 nela |
+
+- A máquina não tem banco, bucket nem e-mail em disco. Se o serviço não confirma a gravação, quem enviou recebe erro temporário e tenta de novo.
+- Domínio fora da lista e endereço que não existe são recusados com 550 na hora. Numa mensagem para vários endereços, um recusado devolve a mensagem inteira, mesmo que os outros tenham recebido.
+- O limite é 25 MiB por mensagem.
+- A conexão é cifrada com um certificado próprio, criado a cada partida. Servidores de e-mail aceitam, salvo domínio com MTA-STS ou DANE. Para um certificado público, defina `SMTP_TLS_KEY` e `SMTP_TLS_CERT`.
+- O resultado de SPF, DKIM e DMARC e o IP de origem viajam dentro da assinatura.
+- Para os alertas, cada entrega grava `{"event":"smtp.receive","status":"stored"}`, sem endereço.
+- Trocar o segredo: grave a versão nova, publique o serviço e reinicie a máquina. Entre os dois passos a entrega recebe 401, e quem enviou tenta de novo.

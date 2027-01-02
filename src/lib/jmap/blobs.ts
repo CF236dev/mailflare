@@ -90,8 +90,15 @@ export async function readBlob(ctx: JmapContext, blobId: string): Promise<{ body
 		const object = await ctx.env.BUCKET.get(row.rawR2Key);
 		if (object) return { body: object.body, type: "message/rfc822", name: `${row.id}.eml`, size: object.size };
 	}
-	// Outbound and imported mail keeps no raw copy; rebuild a minimal RFC 5322 message.
+	// Outbound mail usually keeps no raw copy; rebuild a minimal RFC 5322 message.
+	const bytes = rebuildMime(row);
+	return { body: bytes.buffer as ArrayBuffer, type: "message/rfc822", name: `${row.id}.eml`, size: bytes.byteLength };
+}
+
+/** A minimal RFC 5322 message from the stored columns. `headers` go first, where nothing in the columns can cut them off. */
+export function rebuildMime(row: typeof messages.$inferSelect, headers: Record<string, string> = {}): Uint8Array {
 	const lines = [
+		...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
 		`From: ${row.fromAddr}`,
 		`To: ${row.toAddr}`,
 		...(row.ccAddr ? [`Cc: ${row.ccAddr}`] : []),
@@ -104,6 +111,5 @@ export async function readBlob(ctx: JmapContext, blobId: string): Promise<{ body
 		"",
 		row.htmlBody ?? row.textBody ?? "",
 	];
-	const bytes = new TextEncoder().encode(lines.join("\r\n"));
-	return { body: bytes.buffer as ArrayBuffer, type: "message/rfc822", name: `${row.id}.eml`, size: bytes.byteLength };
+	return new TextEncoder().encode(lines.join("\r\n"));
 }

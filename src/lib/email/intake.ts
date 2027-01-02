@@ -45,7 +45,7 @@ export async function intakeIncomingMail(env: CloudflareEnv, input: IntakeInput,
 	const rawR2Key = mailObjectKey(env, hostname, await inboundStorageKey(input.raw, decision?.mailbox?.mailboxId));
 	await putOnce(env.BUCKET, rawR2Key, input.raw, {
 		httpMetadata: { contentType: "message/rfc822" },
-		customMetadata: { from: input.from, to: input.to },
+		customMetadata: { from: input.from, to: input.to, ...(input.fromHeader ? {} : { returnpath: `<${input.from}>` }) },
 	});
 	const payload: InboundQueueMessage = { from: input.from, to: input.to, rawR2Key, headers: input.headers, verdicts: input.verdicts, senderIp: input.senderIp };
 	await env.INBOUND_QUEUE.send(payload);

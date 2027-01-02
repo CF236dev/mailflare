@@ -154,8 +154,8 @@ export async function loadAttachmentsByMessage(ctx: JmapContext, messageIds: str
 	return result;
 }
 
-/** `header:Name[:asForm]` properties, answered from stored fields; unknown headers are null. */
-export function resolveHeaderProperty(row: MessageRow, property: string): unknown {
+/** `header:Name[:asForm]` properties, answered from stored fields and `loadStoredHeaders`; unknown headers are null. */
+export function resolveHeaderProperty(row: MessageRow, property: string, stored: Record<string, string> = {}): unknown {
 	const [, name, form] = property.split(":");
 	const lower = (name ?? "").toLowerCase();
 	const raw = (() => {
@@ -179,7 +179,7 @@ export function resolveHeaderProperty(row: MessageRow, property: string): unknow
 			case "date":
 				return row.createdAt.toUTCString();
 			default:
-				return null;
+				return Object.hasOwn(stored, lower) ? stored[lower]! : null;
 		}
 	})();
 	if (raw == null) return null;

@@ -301,7 +301,7 @@ export async function storeRawToR2(
 	const key = mailObjectKey(env, getEmailAddress(to).split("@").pop(), `inbound/${Date.now()}-${newId()}.eml`);
 	await env.BUCKET.put(key, raw, {
 		httpMetadata: { contentType: "message/rfc822" },
-		customMetadata: { from, to },
+		customMetadata: { from, to, returnpath: `<${from}>` },
 	});
 	return key;
 }

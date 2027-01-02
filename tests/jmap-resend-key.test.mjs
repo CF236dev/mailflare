@@ -58,12 +58,13 @@ async function createContext(t, { provider = "resend", resendKey } = {}) {
 		RESEND_API_KEY: INSTALL_KEY,
 		BUCKET: {
 			put: async (key, value) => { objects.set(key, value); },
-			get: async () => null,
+			get: async (key) => objects.has(key) ? { body: objects.get(key), size: objects.get(key).byteLength, arrayBuffer: async () => objects.get(key) } : null,
 			head: async () => null,
 			delete: async (key) => { objects.delete(key); },
 		},
 	};
 	const user = { id: "u1", email: "kevin@example.com", role: "admin" };
+	env.OBJECTS = objects;
 	const ctx = { env, db: getDb(env), auth: { userId: "u1", email: user.email, scopes: ["jmap"], mailboxIds: null, user }, accountId: "u1", origin: "http://test", createdIds: {} };
 	if (resendKey) ctx.resendKey = resendKey;
 	return ctx;
@@ -169,4 +170,59 @@ test("a scheduled or held send with a caller's key is refused before anything is
 	await assert.rejects(sendEmail(ctx.env, { ...base, undoSend: true }, { resendKey: CALLER_KEY }), /cannot be scheduled or held/);
 	assert.equal(ctx.env.DB.db.prepare("SELECT count(*) AS n FROM outbound_jobs").get().n, 0);
 	assert.equal(ctx.env.DB.db.prepare("SELECT count(*) AS n FROM messages").get().n, 0);
+});
+
+// A marca da resposta automática: sem ela, duas caixas de férias respondem uma à outra sem parar.
+const MARKS = { "header:Auto-Submitted:asText": "auto-replied", "header:Precedence:asText": "bulk", "header:X-Auto-Response-Suppress:asText": "All" };
+const createMarked = (ctx, extra) => processRequest(ctx, { using: [], methodCalls: [["Email/set", { create: { d1: { mailboxIds: { "mb1~drafts": true }, from: [{ email: "kevin@example.com" }], to: [{ email: "ana@example.org" }], subject: "Ausente", bodyValues: { b: { value: "Volto dia 10" } }, textBody: [{ partId: "b", type: "text/plain" }], ...extra } } }, "a"]] });
+const submitDraft = (ctx, id) => processRequest(ctx, { using: [], methodCalls: [["EmailSubmission/set", { create: { s1: { emailId: id, identityId: "mb1~kevin@example.com" } } }, "b"]] });
+const draftCount = (ctx) => ctx.env.DB.db.prepare("SELECT count(*) AS n FROM messages").get().n;
+
+test("a marca de resposta automática gravada no rascunho chega ao Resend", async (t) => {
+	const ctx = await createContext(t, { resendKey: CALLER_KEY });
+	const seen = capture(t);
+	const draft = (await createMarked(ctx, MARKS)).methodResponses[0][1].created.d1;
+	const sent = (await submitDraft(ctx, draft.id)).methodResponses[0][1];
+	assert.ok(sent.created.s1, JSON.stringify(sent));
+	const { headers } = JSON.parse(sendCalls(seen.calls)[0].body);
+	assert.equal(headers["Auto-Submitted"], "auto-replied");
+	assert.equal(headers.Precedence, "bulk");
+	assert.equal(headers["X-Auto-Response-Suppress"], "All");
+});
+
+test("o rascunho cuja marca não pode ser lida não sai", async (t) => {
+	const ctx = await createContext(t);
+	const seen = capture(t);
+	const draft = (await createMarked(ctx, MARKS)).methodResponses[0][1].created.d1;
+	ctx.env.OBJECTS.clear();
+	const sent = (await submitDraft(ctx, draft.id)).methodResponses[0][1];
+	assert.ok(sent.notCreated.s1, JSON.stringify(sent));
+	assert.equal(sendCalls(seen.calls).length, 0);
+});
+
+test("a falha ao gravar a marca recusa o rascunho e não deixa linha", async (t) => {
+	const ctx = await createContext(t);
+	capture(t);
+	ctx.env.BUCKET.put = async () => { throw new Error("fora do ar"); };
+	const result = (await createMarked(ctx, MARKS)).methodResponses[0][1];
+	assert.equal(result.notCreated.d1.type, "serverFail");
+	assert.equal(draftCount(ctx), 0);
+});
+
+test("outro cabeçalho, outra forma ou quebra de linha é recusado, nunca ignorado", async (t) => {
+	const ctx = await createContext(t);
+	for (const extra of [
+		{ "header:Bcc:asText": "x@example.org" },
+		{ "header:Auto-Submitted": "auto-replied" },
+		{ "header:Auto-Submitted:asText": "auto-replied\r\nBcc: x@example.org" },
+		{ "header:Auto-Submitted:asText": "auto-replied\n" },
+		{ "header:Precedence:asText": "" },
+		{ "header:Precedence:asText": null },
+		{ "header:Precedence:asText": "a".repeat(201) },
+	]) {
+		const result = (await createMarked(ctx, extra)).methodResponses[0][1];
+		assert.equal(result.notCreated.d1?.type, "invalidProperties", JSON.stringify(extra));
+		assert.deepEqual(result.notCreated.d1.properties, Object.keys(extra));
+	}
+	assert.equal(draftCount(ctx), 0);
 });

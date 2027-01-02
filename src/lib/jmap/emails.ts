@@ -12,11 +12,12 @@ import { LIMITS, KEYWORD_FLAGGED, KEYWORD_SEEN } from "./constants";
 import { JmapError, invalidArguments } from "./errors";
 import { decodeBlobId, decodeMailboxRef, roleToStatus } from "./ids";
 import { buildEmailObject, loadAttachmentsByMessage, resolveHeaderProperty } from "./email-objects";
+import { automaticHeadersFromCreate, loadStoredHeaders } from "./stored-headers";
 import { importFlags, parseReceivedAt, resolveDraftsMailbox } from "./email-import-utils";
 import { filterToSql, mailboxRefCondition, sortToSql } from "./email-query";
 import { getEmailState } from "./state";
 import { listAccessibleMailboxIdSet, listJmapMailboxes } from "./access";
-import { deleteUpload, readBlob, readUpload, storeRawDraftMime } from "./blobs";
+import { deleteUpload, readBlob, readUpload, rebuildMime, storeRawDraftMime } from "./blobs";
 import type { Comparator, EmailAddressObject, Filter, JmapContext, JmapMethodHandler, JmapSetError, MailboxRef } from "./types";
 import type { AttachmentContent } from "@/lib/email/attachment-types";
 import { describeErrorForLog, publicErrorMessage } from "@/lib/email/safe-error";
@@ -103,6 +104,7 @@ export const emailGet: JmapMethodHandler = async (ctx, args) => {
 
 	const rows = await loadMessages(ctx, ids);
 	const attachments = await loadAttachmentsByMessage(ctx, rows.map((row) => row.id));
+	const headers = await loadStoredHeaders(ctx, rows, properties ?? []);
 	const found = new Set<string>();
 	const list = rows.map((row) => {
 		found.add(row.id);
@@ -110,7 +112,7 @@ export const emailGet: JmapMethodHandler = async (ctx, args) => {
 		if (!properties) return full;
 		const picked: Record<string, unknown> = { id: row.id };
 		for (const key of properties) {
-			if (key.startsWith("header:")) picked[key] = resolveHeaderProperty(row, key);
+			if (key.startsWith("header:")) picked[key] = resolveHeaderProperty(row, key, headers.get(row.id));
 			else if (key in full) picked[key] = (full as Record<string, unknown>)[key];
 		}
 		return picked;
@@ -219,6 +221,8 @@ function keywordsFromPatch(patch: Record<string, unknown>): { read?: boolean; st
 async function createDraft(ctx: JmapContext, value: Record<string, unknown>, accessible: Set<string>) {
 	const target = resolveDraftsMailbox(value.mailboxIds, accessible);
 	if ("error" in target) return target;
+	const automatic = automaticHeadersFromCreate(value);
+	if ("error" in automatic) return automatic;
 	const from = (value.from as EmailAddressObject[] | undefined)?.[0]?.email;
 	if (!from) return { error: { type: "invalidProperties", properties: ["from"] } };
 	let sender: { fromAddr: string; mailboxId: string };
@@ -274,6 +278,22 @@ async function createDraft(ctx: JmapContext, value: Record<string, unknown>, acc
 		} catch (error) {
 			await ctx.db.delete(messages).where(eq(messages.id, id));
 			return { error: { type: "tooLarge", description: publicErrorMessage(error, "Attachments rejected") } };
+		}
+	}
+	if (Object.keys(automatic.headers).length) {
+		// The marks have no column: they live in the draft's own MIME, which the submission reads back.
+		try {
+			const [row] = await ctx.db.select().from(messages).where(eq(messages.id, id)).limit(1);
+			const rawR2Key = await storeRawDraftMime(ctx, id, rebuildMime(row!, automatic.headers).buffer as ArrayBuffer);
+			await ctx.db.update(messages).set({ rawR2Key }).where(eq(messages.id, id));
+		} catch (error) {
+			console.error(`Failed to store the headers of draft ${id}`, describeErrorForLog(error));
+			await deleteMessageWithObjects(ctx.env, ctx.db, id, null).catch(async (cause) => {
+				console.error(`Failed to clean up draft ${id}`, describeErrorForLog(cause));
+				// A database role without DELETE keeps the row; out of Drafts it cannot be sent without the marks.
+				await ctx.db.update(messages).set({ status: "trash" }).where(eq(messages.id, id));
+			});
+			return { error: { type: "serverFail", description: "The message headers could not be stored. Try again" } };
 		}
 	}
 	return { id };

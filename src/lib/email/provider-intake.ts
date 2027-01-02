@@ -18,7 +18,7 @@ export const MAX_PROVIDER_MESSAGE_BYTES = 25 * 1024 * 1024;
  */
 export async function intakeProviderMail(
 	env: CloudflareEnv,
-	input: { from: string; recipients: string[]; raw: ArrayBuffer; headers?: Record<string, string>; verdicts?: ProviderVerdicts },
+	input: { from: string; recipients: string[]; raw: ArrayBuffer; headers?: Record<string, string>; verdicts?: ProviderVerdicts; fromHeader?: boolean },
 ): Promise<{ delivered: number; dropped: string | null }> {
 	if (input.raw.byteLength > MAX_PROVIDER_MESSAGE_BYTES) return { delivered: 0, dropped: "Message exceeds the 25 MiB receiving limit" };
 	const limit = await inboundAttachmentLimitReasonFromRaw(input.raw);
@@ -37,7 +37,7 @@ export async function intakeProviderMail(
 		if (!domain) continue;
 		const result = await intakeIncomingMail(
 			env,
-			{ from: normalizeEmailAddress(input.from), to: recipient, raw: input.raw, headers, verdicts, senderIp: trace.senderIp },
+			{ from: normalizeEmailAddress(input.from), to: recipient, raw: input.raw, headers, verdicts, senderIp: trace.senderIp, fromHeader: input.fromHeader },
 			{ forward: async () => false },
 		);
 		if (result.action === "store") delivered += 1;

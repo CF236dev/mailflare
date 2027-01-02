@@ -12,6 +12,8 @@ export type IntakeInput = {
 	verdicts?: ProviderVerdicts;
 	/** The IP that connected to the provider's MX, when the headers do not carry it. */
 	senderIp?: string;
+	/** `from` came from the From header because the provider gave no envelope sender; no Return-Path is recorded. */
+	fromHeader?: boolean;
 };
 
 export type IntakeActions = {

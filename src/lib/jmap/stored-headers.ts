@@ -1,6 +1,6 @@
 import type { messages } from "@/db/schema";
 import { describeErrorForLog } from "@/lib/email/safe-error";
-import type { JmapContext } from "./types";
+import type { JmapContext, JmapSetError } from "./types";
 
 type MessageRow = typeof messages.$inferSelect;
 export type StoredHeaders = Record<string, string>;
@@ -79,4 +79,33 @@ export async function loadStoredHeaders(ctx: JmapContext, rows: MessageRow[], pr
 		}));
 	}
 	return result;
+}
+
+/** Marks a client may put on a message it creates, so two automatic replies never answer each other. */
+const AUTOMATIC_HEADERS = new Map([["auto-submitted", "Auto-Submitted"], ["precedence", "Precedence"], ["x-auto-response-suppress", "X-Auto-Response-Suppress"]]);
+const SAFE_VALUE = /^[\x21-\x7e](?:[\x20-\x7e]{0,198}[\x21-\x7e])?$/;
+
+/** The `header:Name:asText` properties of an Email/set create. Any other header, form or value is refused, never dropped in silence. */
+export function automaticHeadersFromCreate(value: Record<string, unknown>): { headers: StoredHeaders } | { error: JmapSetError } {
+	const headers: StoredHeaders = {};
+	const refused: string[] = [];
+	for (const [property, content] of Object.entries(value)) {
+		if (!property.startsWith("header:")) continue;
+		const [, name = "", form, ...rest] = property.split(":");
+		const canonical = AUTOMATIC_HEADERS.get(name.toLowerCase());
+		if (!canonical || form !== "asText" || rest.length || canonical in headers || typeof content !== "string" || !SAFE_VALUE.test(content)) refused.push(property);
+		else headers[canonical] = content;
+	}
+	return refused.length ? { error: { type: "invalidProperties", properties: refused } } : { headers };
+}
+
+/** The marks a draft's stored MIME carries. Throws when it cannot be read: the message must not go out without them. */
+export async function automaticHeadersOfDraft(ctx: JmapContext, draft: Pick<MessageRow, "rawR2Key">): Promise<StoredHeaders> {
+	if (!draft.rawR2Key) return {};
+	const object = await ctx.env.BUCKET.get(draft.rawR2Key, { range: { offset: 0, length: HEADER_SCAN_BYTES } });
+	const stored = object ? readRawHeaders(await object.arrayBuffer()) : null;
+	if (!stored) throw new Error("The stored draft could not be read. Create it again");
+	const headers: StoredHeaders = {};
+	for (const [name, canonical] of AUTOMATIC_HEADERS) if (stored[name] && SAFE_VALUE.test(stored[name])) headers[canonical] = stored[name];
+	return headers;
 }

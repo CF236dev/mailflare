@@ -5,6 +5,7 @@ import { loadMessageAttachmentContents } from "@/lib/email/attachments";
 import { deleteMessageWithObjects } from "@/lib/email/message-cleanup";
 import { decodeIdentityId, identityId } from "./ids";
 import { listJmapMailboxes, listSendableAddresses } from "./access";
+import { automaticHeadersOfDraft } from "./stored-headers";
 import { getEmailState } from "./state";
 import { JmapError } from "./errors";
 import type { JmapContext, JmapMethodHandler } from "./types";
@@ -86,6 +87,7 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 		}
 		try {
 			const attachments = await loadMessageAttachmentContents(ctx.env, draft.id);
+			const headers = await automaticHeadersOfDraft(ctx, draft);
 			const result = await sendEmail(ctx.env, {
 				userId: ctx.auth.userId,
 				from: identity.address,
@@ -99,6 +101,7 @@ export const emailSubmissionSet: JmapMethodHandler = async (ctx, args) => {
 				references: draft.references,
 				threadId: draft.threadId,
 				mailboxId: identity.mailboxId,
+				headers,
 				attachments,
 				publicOrigin: ctx.origin,
 			}, ctx.resendKey ? { resendKey: ctx.resendKey } : undefined);

@@ -12,6 +12,7 @@ import { LIMITS, KEYWORD_FLAGGED, KEYWORD_SEEN } from "./constants";
 import { JmapError, invalidArguments } from "./errors";
 import { decodeBlobId, decodeMailboxRef, roleToStatus } from "./ids";
 import { buildEmailObject, loadAttachmentsByMessage, resolveHeaderProperty } from "./email-objects";
+import { loadStoredHeaders } from "./stored-headers";
 import { importFlags, parseReceivedAt, resolveDraftsMailbox } from "./email-import-utils";
 import { filterToSql, mailboxRefCondition, sortToSql } from "./email-query";
 import { getEmailState } from "./state";
@@ -103,6 +104,7 @@ export const emailGet: JmapMethodHandler = async (ctx, args) => {
 
 	const rows = await loadMessages(ctx, ids);
 	const attachments = await loadAttachmentsByMessage(ctx, rows.map((row) => row.id));
+	const headers = await loadStoredHeaders(ctx, rows, properties ?? []);
 	const found = new Set<string>();
 	const list = rows.map((row) => {
 		found.add(row.id);
@@ -110,7 +112,7 @@ export const emailGet: JmapMethodHandler = async (ctx, args) => {
 		if (!properties) return full;
 		const picked: Record<string, unknown> = { id: row.id };
 		for (const key of properties) {
-			if (key.startsWith("header:")) picked[key] = resolveHeaderProperty(row, key);
+			if (key.startsWith("header:")) picked[key] = resolveHeaderProperty(row, key, headers.get(row.id));
 			else if (key in full) picked[key] = (full as Record<string, unknown>)[key];
 		}
 		return picked;

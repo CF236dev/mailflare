@@ -135,6 +135,7 @@ Vale para o que chega, os anexos, os rascunhos e os envios de arquivo pelo JMAP.
 - A recuperação do que a fila perdeu num reinício precisa listar `mailflare/`. A condição por prefixo nega a listagem, por isso o bucket do Cartório tem a pasta gerenciada `mailflare/` com leitura para esta conta (nTask-infra).
 - Primeira caixa e troca de credencial: `bash scripts/gcp/criar-caixa.sh <endereço> [nome] [--revoke-others]` no Cloud Shell. Ele roda `mailbox-create` num Job com a imagem, o banco e os buckets do serviço. A credencial nasce no segredo `ntask-mailflare-prod-mailbox-jmap-key` e não aparece na tela.
 - Recebimento sem máquina própria: o Worker de `deploy/cloudflare-email-relay` entrega em `/api/inbound` assinado, para um domínio ou subdomínio com o DNS na Cloudflare. Trocar o MX de um domínio em uso tira o e-mail do provedor atual. Teste num subdomínio.
+- `deploy-update.yml` saiu: ele trocava a `main` inteira pela do projeto original.
 
 ## Recebimento pela porta 25
 
